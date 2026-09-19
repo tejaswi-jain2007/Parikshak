@@ -1,0 +1,750 @@
+// ============================================================
+// Parikshak — Mock Data
+// ============================================================
+
+import {
+  AnswerSheet,
+  Examination,
+  Rubric,
+  EvaluationResult,
+  QuestionEvaluation,
+  PipelineStage,
+  Anomaly,
+  ModerationCase,
+  QualityAlert,
+  ExaminerAnalytics,
+  ExamInsight,
+  ReEvaluation,
+  MemoryEntry,
+} from "@/types";
+
+// ── Current Examination ──
+export const currentExam: Examination = {
+  id: "EX-2025-PHY-101",
+  code: "PHY-101",
+  name: "Physics — Mechanics & Wave Dynamics",
+  subject: "Physics",
+  totalSheets: 60,
+  evaluatedSheets: 42,
+  totalMarks: 100,
+  averageScore: 67.4,
+  status: "in-progress",
+  createdAt: "2025-06-14T09:00:00Z",
+  examType: "Midterm Examination",
+};
+
+export const examinations: Examination[] = [
+  currentExam,
+  {
+    id: "EX-2025-MTH-202",
+    code: "MTH-202",
+    name: "Calculus & Linear Algebra",
+    subject: "Mathematics",
+    totalSheets: 85,
+    evaluatedSheets: 85,
+    totalMarks: 100,
+    averageScore: 72.1,
+    status: "completed",
+    createdAt: "2025-06-10T09:00:00Z",
+    examType: "Final Term Examination",
+  },
+  {
+    id: "EX-2025-CHM-301",
+    code: "CHM-301",
+    name: "Organic Chemistry — Reaction Mechanisms",
+    subject: "Chemistry",
+    totalSheets: 45,
+    evaluatedSheets: 0,
+    totalMarks: 75,
+    averageScore: 0,
+    status: "setup",
+    createdAt: "2025-06-16T09:00:00Z",
+    examType: "Unit Test III",
+  },
+];
+
+// ── Answer Sheets ──
+export const answerSheets: AnswerSheet[] = Array.from({ length: 60 }, (_, i) => ({
+  id: `AS-${String(i + 1).padStart(3, "0")}`,
+  studentId: `STU-${String(1000 + i)}`,
+  studentName: [
+    "Aarav Sharma", "Priya Patel", "Rohan Gupta", "Ananya Singh", "Vikram Rao",
+    "Sneha Reddy", "Arjun Nair", "Meera Iyer", "Karthik Kumar", "Divya Joshi",
+    "Aditya Mehta", "Ishita Verma", "Nikhil Desai", "Pooja Thakur", "Rahul Bhat",
+    "Sakshi Malhotra", "Varun Kapoor", "Tanvi Kulkarni", "Siddharth Menon", "Riya Chatterjee",
+  ][i % 20],
+  examId: "EX-2025-PHY-101",
+  fileName: `answer_sheet_${i + 1}.${i % 3 === 0 ? "pdf" : i % 3 === 1 ? "jpg" : "png"}`,
+  fileType: i % 3 === 0 ? "pdf" : i % 3 === 1 ? "jpg" : "png",
+  uploadedAt: new Date(2025, 5, 14, 10, i).toISOString(),
+  pageCount: Math.floor(Math.random() * 4) + 6,
+  questionsDetected: 10,
+  imageQuality: Math.floor(Math.random() * 15) + 85,
+  ocrConfidence: Math.floor(Math.random() * 20) + 78,
+  status: i < 42 ? "evaluated" : i < 56 ? "ai-ready" : "uploaded",
+}));
+
+// ── Pipeline Stages ──
+export const pipelineStages: PipelineStage[] = [
+  { id: "handwriting", name: "Handwriting Recognition", status: "completed", progress: 100 },
+  { id: "mapping", name: "Question Mapping", status: "completed", progress: 100 },
+  { id: "concepts", name: "Concept Extraction", status: "completed", progress: 100 },
+  { id: "evaluation", name: "AI Evaluation", status: "active", progress: 70, detail: "Processing Sheet 42 of 60" },
+  { id: "verification", name: "Deterministic Verification", status: "pending" },
+  { id: "confidence", name: "Confidence Analysis", status: "pending" },
+];
+
+// ── Rubric ──
+export const rubric: Rubric = {
+  id: "RUB-PHY-101",
+  examId: "EX-2025-PHY-101",
+  status: "approved",
+  generatedAt: "2025-06-14T09:30:00Z",
+  approvedAt: "2025-06-14T10:00:00Z",
+  approvedBy: "Prof. Mehta",
+  criteria: [
+    {
+      id: "Q1",
+      questionNumber: "Q1",
+      criterion: "Newton's Second Law Derivation",
+      maxMarks: 10,
+      description: "Derive F = ma from first principles",
+      expectedConcepts: ["Force definition", "Mass-acceleration relationship", "Vector notation"],
+      requiredSteps: ["Define variables", "State Newton's Second Law", "Derive from momentum", "Show vector form"],
+      partialMarks: [
+        { marks: 7, condition: "Correct derivation, minor notation errors" },
+        { marks: 5, condition: "Correct concept, incomplete derivation" },
+        { marks: 3, condition: "Partial understanding demonstrated" },
+      ],
+      acceptedAlternatives: ["Derivation from impulse-momentum theorem"],
+      criticalErrors: ["Confusing mass and weight", "Incorrect vector direction"],
+      unitFormat: "N, kg·m/s²",
+    },
+    {
+      id: "Q2",
+      questionNumber: "Q2",
+      criterion: "Projectile Motion Problem",
+      maxMarks: 10,
+      description: "Calculate range, max height, and time of flight",
+      expectedConcepts: ["Horizontal/vertical decomposition", "Kinematic equations", "Symmetry of trajectory"],
+      requiredSteps: ["Decompose velocity", "Apply kinematics vertically", "Calculate time of flight", "Calculate range"],
+      partialMarks: [
+        { marks: 7, condition: "Correct approach, calculation error" },
+        { marks: 5, condition: "Correct decomposition only" },
+      ],
+      acceptedAlternatives: ["Energy method for max height"],
+      criticalErrors: ["Using wrong angle", "Missing gravity constant"],
+      unitFormat: "m, s",
+    },
+    {
+      id: "Q3",
+      questionNumber: "Q3",
+      criterion: "Conservation of Energy",
+      maxMarks: 10,
+      description: "Apply conservation of energy to a spring-mass system",
+      expectedConcepts: ["KE-PE conversion", "Spring potential energy", "Energy conservation equation"],
+      requiredSteps: ["Identify initial state", "Identify final state", "Set up energy equation", "Solve for unknown"],
+      partialMarks: [
+        { marks: 7, condition: "Correct setup, arithmetic error" },
+        { marks: 4, condition: "Identified correct principle but wrong application" },
+      ],
+      acceptedAlternatives: ["Using work-energy theorem"],
+      criticalErrors: ["Sign error in PE", "Missing ½ in KE formula"],
+      unitFormat: "J, m/s",
+    },
+    {
+      id: "Q4",
+      questionNumber: "Q4",
+      criterion: "Wave Superposition",
+      maxMarks: 5,
+      description: "Explain constructive and destructive interference",
+      expectedConcepts: ["Phase relationship", "Amplitude addition", "Path difference"],
+      requiredSteps: ["Define superposition", "State conditions for constructive", "State conditions for destructive", "Show formula"],
+      partialMarks: [
+        { marks: 3, condition: "Explained one type correctly" },
+        { marks: 1, condition: "Basic understanding only" },
+      ],
+      acceptedAlternatives: ["Using phasor diagrams"],
+      criticalErrors: ["Confusing frequency and amplitude"],
+      unitFormat: "λ, m",
+    },
+    {
+      id: "Q5",
+      questionNumber: "Q5",
+      criterion: "Standing Waves in Strings",
+      maxMarks: 10,
+      description: "Derive frequencies of harmonics in a fixed string",
+      expectedConcepts: ["Boundary conditions", "Wavelength-length relationship", "Wave speed formula"],
+      requiredSteps: ["Apply boundary conditions", "Find wavelength", "Apply v = fλ", "Generalize to nth harmonic"],
+      partialMarks: [
+        { marks: 7, condition: "Correct for fundamental, error in harmonics" },
+        { marks: 5, condition: "Correct boundary conditions only" },
+      ],
+      acceptedAlternatives: ["Using wave equation directly"],
+      criticalErrors: ["Wrong boundary conditions", "Confusing nodes and antinodes"],
+      unitFormat: "Hz, m",
+    },
+  ],
+};
+
+// ── Question Evaluations (for demo answer sheet) ──
+const demoHighConfidenceQuestions: QuestionEvaluation[] = [
+  {
+    questionNumber: "Q1",
+    totalMarks: 10,
+    aiRecommendedMarks: 9,
+    confidence: 96,
+    interpretation: "Student correctly derived F = ma from momentum definition with clear notation.",
+    concepts: [
+      { name: "Force definition", status: "correct" },
+      { name: "Mass-acceleration relationship", status: "correct" },
+      { name: "Vector notation", status: "correct" },
+    ],
+    reasoning: [
+      { step: "Variable definition", status: "correct", detail: "Clearly defined F, m, a" },
+      { step: "Newton's Second Law statement", status: "correct", detail: "Correctly stated" },
+      { step: "Momentum derivation", status: "correct", detail: "F = dp/dt correctly shown" },
+      { step: "Vector form", status: "partial", detail: "Minor arrow notation inconsistency" },
+    ],
+    rubricBreakdown: [
+      { criterion: "Variable definition", awarded: 2, max: 2 },
+      { criterion: "Law statement", awarded: 2, max: 2 },
+      { criterion: "Derivation steps", awarded: 3, max: 3 },
+      { criterion: "Vector notation", awarded: 1, max: 2 },
+      { criterion: "Final result", awarded: 1, max: 1 },
+    ],
+    verification: { mathematical: true, rubricCompliance: true, agentAgreement: true },
+    explanations: [
+      "1 mark deducted — vector arrow notation inconsistently applied in step 3.",
+    ],
+    status: "auto-evaluated",
+  },
+  {
+    questionNumber: "Q2",
+    totalMarks: 10,
+    aiRecommendedMarks: 8,
+    confidence: 93,
+    interpretation: "Projectile motion solved correctly. Minor unit omission in final answer.",
+    concepts: [
+      { name: "Velocity decomposition", status: "correct" },
+      { name: "Kinematic equations", status: "correct" },
+      { name: "Trajectory symmetry", status: "correct" },
+    ],
+    reasoning: [
+      { step: "Velocity decomposition", status: "correct", detail: "v_x and v_y correctly computed" },
+      { step: "Time of flight", status: "correct", detail: "T = 2v_y/g correctly applied" },
+      { step: "Range calculation", status: "correct", detail: "R = v_x × T correct" },
+      { step: "Units", status: "incorrect", detail: "Final answer missing units" },
+    ],
+    rubricBreakdown: [
+      { criterion: "Decomposition", awarded: 3, max: 3 },
+      { criterion: "Time of flight", awarded: 2, max: 2 },
+      { criterion: "Range", awarded: 2, max: 2 },
+      { criterion: "Max height", awarded: 1, max: 1 },
+      { criterion: "Units & presentation", awarded: 0, max: 2 },
+    ],
+    verification: { mathematical: true, rubricCompliance: true, agentAgreement: true },
+    explanations: [
+      "2 marks deducted — final answers for range and max height do not include SI units (m).",
+    ],
+    status: "auto-evaluated",
+  },
+  {
+    questionNumber: "Q3",
+    totalMarks: 10,
+    aiRecommendedMarks: 10,
+    confidence: 98,
+    interpretation: "Perfect application of conservation of energy to spring-mass system.",
+    concepts: [
+      { name: "KE-PE conversion", status: "correct" },
+      { name: "Spring PE", status: "correct" },
+      { name: "Energy conservation", status: "correct" },
+    ],
+    reasoning: [
+      { step: "Initial state identification", status: "correct", detail: "All PE, zero KE" },
+      { step: "Final state identification", status: "correct", detail: "All KE, zero PE" },
+      { step: "Energy equation", status: "correct", detail: "½kx² = ½mv² correctly set up" },
+      { step: "Solution", status: "correct", detail: "v = x√(k/m) correct" },
+    ],
+    rubricBreakdown: [
+      { criterion: "State identification", awarded: 3, max: 3 },
+      { criterion: "Energy equation", awarded: 3, max: 3 },
+      { criterion: "Solution", awarded: 2, max: 2 },
+      { criterion: "Units & check", awarded: 2, max: 2 },
+    ],
+    verification: { mathematical: true, rubricCompliance: true, agentAgreement: true },
+    explanations: ["Full marks — all steps correct with proper units and dimensional analysis."],
+    status: "auto-evaluated",
+  },
+  {
+    questionNumber: "Q4",
+    totalMarks: 5,
+    aiRecommendedMarks: 3,
+    confidence: 91,
+    interpretation: "Student explained constructive interference well but incomplete destructive interference explanation.",
+    concepts: [
+      { name: "Phase relationship", status: "correct" },
+      { name: "Amplitude addition", status: "correct" },
+      { name: "Path difference", status: "partial" },
+    ],
+    reasoning: [
+      { step: "Superposition definition", status: "correct", detail: "Correctly defined" },
+      { step: "Constructive conditions", status: "correct", detail: "Phase difference = 2nπ" },
+      { step: "Destructive conditions", status: "partial", detail: "Formula stated but not derived" },
+      { step: "Formula derivation", status: "incorrect", detail: "Substitution step missing" },
+    ],
+    rubricBreakdown: [
+      { criterion: "Superposition principle", awarded: 1, max: 1 },
+      { criterion: "Constructive interference", awarded: 1, max: 1 },
+      { criterion: "Destructive interference", awarded: 0, max: 1 },
+      { criterion: "Path difference formula", awarded: 1, max: 1 },
+      { criterion: "Diagram / example", awarded: 0, max: 1 },
+    ],
+    verification: { mathematical: true, rubricCompliance: true, agentAgreement: true },
+    explanations: [
+      "1 mark deducted — destructive interference condition stated but derivation from path difference missing.",
+      "1 mark deducted — no supporting diagram or physical example provided.",
+    ],
+    status: "auto-evaluated",
+  },
+  {
+    questionNumber: "Q5",
+    totalMarks: 10,
+    aiRecommendedMarks: 7,
+    confidence: 88,
+    interpretation: "Standing wave derivation mostly correct. Error in generalizing harmonics formula.",
+    concepts: [
+      { name: "Boundary conditions", status: "correct" },
+      { name: "Wavelength-length relation", status: "correct" },
+      { name: "Wave speed formula", status: "partial" },
+    ],
+    reasoning: [
+      { step: "Boundary conditions", status: "correct", detail: "Fixed ends correctly identified" },
+      { step: "Fundamental wavelength", status: "correct", detail: "λ₁ = 2L correct" },
+      { step: "v = fλ application", status: "correct", detail: "f₁ = v/2L correct" },
+      { step: "General harmonic", status: "incorrect", detail: "fₙ = nv/2L — coefficient error for n>1" },
+    ],
+    rubricBreakdown: [
+      { criterion: "Boundary conditions", awarded: 2, max: 2 },
+      { criterion: "Fundamental mode", awarded: 3, max: 3 },
+      { criterion: "Wave speed", awarded: 1, max: 2 },
+      { criterion: "General formula", awarded: 0, max: 2 },
+      { criterion: "Units", awarded: 1, max: 1 },
+    ],
+    verification: { mathematical: true, rubricCompliance: true, agentAgreement: true },
+    explanations: [
+      "1 mark deducted — wave speed derivation from tension/linear density incomplete.",
+      "2 marks deducted — general harmonic formula fₙ = nf₁ incorrectly simplified.",
+    ],
+    status: "auto-evaluated",
+  },
+];
+
+// Low confidence questions for demo
+const demoLowConfidenceQuestions: QuestionEvaluation[] = [
+  {
+    questionNumber: "Q4",
+    totalMarks: 5,
+    aiRecommendedMarks: 2,
+    confidence: 48,
+    interpretation: "Handwriting partially illegible. AI detected possible superposition explanation but cannot confidently determine calculation steps.",
+    concepts: [
+      { name: "Phase relationship", status: "partial" },
+      { name: "Amplitude addition", status: "partial" },
+      { name: "Path difference", status: "incorrect" },
+    ],
+    reasoning: [
+      { step: "Superposition definition", status: "partial", detail: "Partially readable, appears correct" },
+      { step: "Constructive conditions", status: "partial", detail: "Formula present but handwriting unclear" },
+      { step: "Destructive conditions", status: "incorrect", detail: "Cannot determine student's intended derivation" },
+      { step: "Formula derivation", status: "incorrect", detail: "Ambiguous substitution step" },
+    ],
+    rubricBreakdown: [
+      { criterion: "Superposition principle", awarded: 1, max: 1 },
+      { criterion: "Constructive interference", awarded: 1, max: 1 },
+      { criterion: "Destructive interference", awarded: 0, max: 1 },
+      { criterion: "Path difference formula", awarded: 0, max: 1 },
+      { criterion: "Diagram / example", awarded: 0, max: 1 },
+    ],
+    verification: { mathematical: false, rubricCompliance: true, agentAgreement: false },
+    explanations: [
+      "AI detected ambiguity in the handwritten response and cannot confidently determine the student's intended calculation.",
+      "OCR confidence is below threshold for automated evaluation.",
+      "Multiple AI agents disagree on the interpretation of step 3.",
+    ],
+    status: "review-required",
+  },
+];
+
+// ── Evaluation Results ──
+export const evaluationResults: EvaluationResult[] = [
+  {
+    id: "EVAL-001",
+    answerSheetId: "AS-001",
+    studentName: "Aarav Sharma",
+    totalMarks: 37,
+    maxMarks: 45,
+    overallConfidence: 91,
+    questions: demoHighConfidenceQuestions,
+    status: "evaluated",
+    evaluatedAt: "2025-06-14T11:30:00Z",
+    confidenceBreakdown: {
+      ocr: 94,
+      concept: 92,
+      reasoning: 89,
+      rubric: 93,
+      verifier: 88,
+    },
+  },
+  {
+    id: "EVAL-002",
+    answerSheetId: "AS-007",
+    studentName: "Arjun Nair",
+    totalMarks: 28,
+    maxMarks: 45,
+    overallConfidence: 48,
+    questions: demoLowConfidenceQuestions,
+    status: "review-required",
+    evaluatedAt: "2025-06-14T11:45:00Z",
+    confidenceBreakdown: {
+      ocr: 54,
+      concept: 72,
+      reasoning: 61,
+      rubric: 89,
+      verifier: 48,
+    },
+  },
+];
+
+// ── Quality Alerts ──
+export const qualityAlerts: QualityAlert[] = [
+  {
+    id: "QA-001",
+    severity: "critical",
+    question: "Q7(b)",
+    examiner: "Prof. Mehta",
+    confidence: 94,
+    reason: "Answer detected but marks missing — AI evaluation found a valid answer region with no corresponding marks entry.",
+    type: "unchecked",
+  },
+  {
+    id: "QA-002",
+    severity: "warning",
+    question: "Q3(c)",
+    examiner: "Dr. Rao",
+    confidence: 87,
+    reason: "Marks entered but answer region not evaluated — marks recorded without corresponding AI evaluation of the answer content.",
+    type: "missing-marks",
+  },
+  {
+    id: "QA-003",
+    severity: "critical",
+    question: "Q9",
+    confidence: 91,
+    reason: "Total marks do not match question-level marks — sum of sub-question marks (14) differs from recorded total (12).",
+    type: "anomaly",
+  },
+  {
+    id: "QA-004",
+    severity: "warning",
+    question: "Q5(a)",
+    examiner: "Prof. Mehta",
+    confidence: 78,
+    reason: "Question mapping uncertain — AI could not confidently map the detected answer region to a specific question number.",
+    type: "mapping-issue",
+  },
+  {
+    id: "QA-005",
+    severity: "info",
+    question: "Q2",
+    confidence: 82,
+    reason: "Alternative solution method detected — student used energy method instead of kinematic approach. Verify rubric allows this.",
+    type: "anomaly",
+  },
+];
+
+// ── Anomalies ──
+export const anomalies: Anomaly[] = [
+  {
+    id: "ANOM-001",
+    type: "evaluation",
+    examiner: "Examiner B",
+    question: "Q5",
+    metric: "Average Score",
+    actual: "4.2 / 10",
+    expected: "6.5–8.0",
+    risk: "high",
+    confidence: 92,
+    explanation: "Scoring pattern is significantly different from the benchmark distribution. Average marks awarded are 35% below the expected range.",
+    status: "detected",
+    detectedAt: "2025-06-14T12:00:00Z",
+  },
+  {
+    id: "ANOM-002",
+    type: "evaluation",
+    examiner: "Examiner D",
+    metric: "Full Marks Rate",
+    actual: "62%",
+    expected: "15–25%",
+    risk: "high",
+    confidence: 89,
+    explanation: "Excessive full marks rate detected. 62% of evaluations received maximum marks, significantly above the institutional benchmark of 15–25%.",
+    status: "investigating",
+    detectedAt: "2025-06-14T12:15:00Z",
+  },
+  {
+    id: "ANOM-003",
+    type: "evaluation",
+    examiner: "Examiner A",
+    question: "Q3",
+    metric: "Score Variance",
+    actual: "σ = 1.2",
+    expected: "σ = 2.5–3.5",
+    risk: "medium",
+    confidence: 76,
+    explanation: "Unusually low score variance detected for Q3. All evaluations cluster around 7/10, suggesting possible anchoring bias.",
+    status: "detected",
+    detectedAt: "2025-06-14T12:30:00Z",
+  },
+  {
+    id: "ANOM-004",
+    type: "integrity",
+    examiner: "—",
+    metric: "Answer Similarity",
+    actual: "94% match",
+    expected: "<30%",
+    risk: "high",
+    confidence: 88,
+    explanation: "Potential anomaly detected — two answer scripts show 94% structural similarity in Q4 and Q5 responses. Human investigation required.",
+    status: "detected",
+    detectedAt: "2025-06-14T13:00:00Z",
+  },
+  {
+    id: "ANOM-005",
+    type: "integrity",
+    examiner: "—",
+    metric: "Response Pattern",
+    actual: "Identical phrasing",
+    expected: "Unique responses",
+    risk: "medium",
+    confidence: 71,
+    explanation: "Unusual response pattern detected — 3 scripts contain nearly identical non-standard phrasing in Q2 derivation. Institutional policy review recommended.",
+    status: "detected",
+    detectedAt: "2025-06-14T13:15:00Z",
+  },
+];
+
+// ── Moderation Cases ──
+export const moderationCases: ModerationCase[] = [
+  {
+    id: "MOD-1023",
+    caseNumber: "MOD-1023",
+    examiner: "Examiner B",
+    question: "Q5",
+    issue: "Unusual Scoring Pattern",
+    risk: "high",
+    aiConfidence: 94,
+    status: "pending",
+    examinerScore: 4,
+    benchmarkRange: "6.5–8.0",
+    aiExplanation: "Examiner B's scoring for Q5 is consistently 35% below the benchmark distribution across 18 evaluations.",
+    createdAt: "2025-06-14T12:05:00Z",
+  },
+  {
+    id: "MOD-1024",
+    caseNumber: "MOD-1024",
+    examiner: "Examiner D",
+    question: "Q1–Q5",
+    issue: "Excessive Full Marks",
+    risk: "high",
+    aiConfidence: 89,
+    status: "pending",
+    benchmarkRange: "15–25% full marks rate",
+    aiExplanation: "62% of Examiner D's evaluations received full marks, significantly exceeding institutional benchmarks.",
+    createdAt: "2025-06-14T12:20:00Z",
+  },
+  {
+    id: "MOD-1025",
+    caseNumber: "MOD-1025",
+    examiner: "Examiner A",
+    question: "Q3",
+    issue: "Low Score Variance",
+    risk: "medium",
+    aiConfidence: 76,
+    status: "in-review",
+    benchmarkRange: "σ = 2.5–3.5",
+    aiExplanation: "Score variance for Q3 is σ = 1.2, well below the expected range, indicating possible anchoring bias.",
+    createdAt: "2025-06-14T12:35:00Z",
+  },
+  {
+    id: "MOD-1026",
+    caseNumber: "MOD-1026",
+    examiner: "—",
+    question: "Q4, Q5",
+    issue: "Answer Similarity",
+    risk: "high",
+    aiConfidence: 88,
+    status: "pending",
+    aiExplanation: "Two answer scripts show 94% structural similarity in responses. Potential anomaly — human investigation required.",
+    createdAt: "2025-06-14T13:05:00Z",
+  },
+];
+
+// ── Examiner Analytics ──
+export const examinerAnalytics: ExaminerAnalytics = {
+  scriptsEvaluated: 142,
+  avgEvaluationTime: "3m 42s",
+  aiAcceptanceRate: 92,
+  manualModificationRate: 8,
+  reEvaluationChangeRate: 3,
+  insights: [
+    "Examiner B shows higher-than-normal score variance on Question 5. 7 evaluations require moderation review.",
+    "AI recommendation acceptance rate has improved from 87% to 92% over the last 30 evaluations.",
+    "Average evaluation time decreased by 18% compared to the previous examination cycle.",
+    "Question 3 shows the most consistent scoring pattern across all examiners.",
+  ],
+};
+
+// ── Exam Insights ──
+export const examInsights: ExamInsight = {
+  totalEvaluated: 1200,
+  commonErrors: [
+    { error: "Calculation Errors", percentage: 32 },
+    { error: "Conceptual Errors", percentage: 21 },
+    { error: "Missing Units", percentage: 18 },
+    { error: "Incomplete Derivations", percentage: 14 },
+    { error: "Sign Errors", percentage: 9 },
+    { error: "Wrong Formula", percentage: 6 },
+  ],
+  questionPerformance: [
+    { question: "Q1", score: 82 },
+    { question: "Q2", score: 71 },
+    { question: "Q3", score: 48 },
+    { question: "Q4", score: 63 },
+    { question: "Q5", score: 57 },
+  ],
+  aiInsight: "Students demonstrate strong conceptual understanding but struggle with multi-step numerical calculations. Q3 (Conservation of Energy) shows the highest learning gap, with 52% of students unable to correctly set up the energy conservation equation for spring-mass systems.",
+  learningGaps: [
+    "Q3 shows the highest learning gap — only 48% average score.",
+    "Multi-step calculations are the primary challenge across all questions.",
+    "Unit consistency remains a systematic weakness.",
+  ],
+};
+
+// ── Re-evaluations ──
+export const reEvaluations: ReEvaluation[] = [
+  {
+    id: "REEVAL-001",
+    answerSheetId: "AS-012",
+    studentName: "Nikhil Desai",
+    question: "Q3",
+    originalScore: 6,
+    maxMarks: 10,
+    studentAppeal: "Step 3 was mathematically correct. I used the work-energy theorem as an alternative method which should be accepted per the approved rubric.",
+    aiRecommendation: 7,
+    reason: "Previously detected calculation discrepancy is valid under the accepted alternative method (work-energy theorem). The rubric explicitly lists this as an accepted alternative.",
+    status: "pending",
+    versions: [
+      { version: "Evaluation v1", score: 6, date: "2025-06-14T11:30:00Z" },
+      { version: "Re-evaluation v2", score: 7, date: "2025-06-15T09:00:00Z" },
+    ],
+  },
+  {
+    id: "REEVAL-002",
+    answerSheetId: "AS-005",
+    studentName: "Vikram Rao",
+    question: "Q5",
+    originalScore: 5,
+    maxMarks: 10,
+    studentAppeal: "My derivation of the standing wave formula is correct. I used the wave equation approach which gives the same result.",
+    aiRecommendation: 6,
+    reason: "Student's approach using the wave equation is valid. One additional mark recommended for correct boundary condition application.",
+    status: "pending",
+    versions: [
+      { version: "Evaluation v1", score: 5, date: "2025-06-14T11:45:00Z" },
+      { version: "Re-evaluation v2", score: 6, date: "2025-06-15T10:00:00Z" },
+    ],
+  },
+];
+
+// ── Memory Entries ──
+export const memoryEntries: MemoryEntry[] = [
+  {
+    id: "MEM-001",
+    questionType: "Projectile Motion",
+    alternativeMethod: "Energy method for calculating maximum height (instead of kinematic equations)",
+    approvedBy: "Senior Examiner — Prof. Kulkarni",
+    usedIn: 14,
+    status: "active",
+    createdAt: "2025-03-15T10:00:00Z",
+  },
+  {
+    id: "MEM-002",
+    questionType: "Conservation of Energy",
+    alternativeMethod: "Work-energy theorem as substitute for direct energy conservation equation",
+    approvedBy: "Senior Examiner — Prof. Kulkarni",
+    usedIn: 23,
+    status: "active",
+    createdAt: "2025-01-20T10:00:00Z",
+  },
+  {
+    id: "MEM-003",
+    questionType: "Standing Waves",
+    alternativeMethod: "Direct wave equation solution for harmonics (instead of boundary condition method)",
+    approvedBy: "Senior Examiner — Dr. Iyer",
+    usedIn: 8,
+    status: "active",
+    createdAt: "2025-04-10T10:00:00Z",
+  },
+  {
+    id: "MEM-004",
+    questionType: "Newton's Laws",
+    alternativeMethod: "Impulse-momentum theorem derivation of F = ma",
+    approvedBy: "Senior Examiner — Prof. Kulkarni",
+    usedIn: 31,
+    status: "active",
+    createdAt: "2024-11-05T10:00:00Z",
+  },
+  {
+    id: "MEM-005",
+    questionType: "Wave Interference",
+    alternativeMethod: "Phasor diagram method for superposition problems",
+    approvedBy: "Senior Examiner — Dr. Iyer",
+    usedIn: 5,
+    status: "disabled",
+    createdAt: "2024-09-01T10:00:00Z",
+  },
+];
+
+// ── Score Distribution Data (for charts) ──
+export const scoreDistribution = [
+  { range: "0-10", count: 2 },
+  { range: "11-20", count: 3 },
+  { range: "21-30", count: 5 },
+  { range: "31-40", count: 8 },
+  { range: "41-50", count: 12 },
+  { range: "51-60", count: 18 },
+  { range: "61-70", count: 22 },
+  { range: "71-80", count: 15 },
+  { range: "81-90", count: 10 },
+  { range: "91-100", count: 5 },
+];
+
+export const evaluationTimeData = [
+  { day: "Mon", time: 4.2 },
+  { day: "Tue", time: 3.8 },
+  { day: "Wed", time: 3.5 },
+  { day: "Thu", time: 3.9 },
+  { day: "Fri", time: 3.2 },
+  { day: "Sat", time: 4.1 },
+  { day: "Sun", time: 3.6 },
+];
+
+export const aiAcceptanceData = [
+  { week: "W1", rate: 87 },
+  { week: "W2", rate: 89 },
+  { week: "W3", rate: 90 },
+  { week: "W4", rate: 91 },
+  { week: "W5", rate: 92 },
+  { week: "W6", rate: 92 },
+];

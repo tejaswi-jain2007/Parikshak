@@ -12,30 +12,56 @@
 
 # testing
 /coverage
+.pytest_cache/
+backend/.pytest_cache/
 
 # next.js
 /.next/
 /out/
 
-# production
+# production & build
 /build
+/dist
 
-# misc
+# python & virtual environments
+venv/
+backend/venv/
+.venv/
+__pycache__/
+backend/__pycache__/
+*/__pycache__/
+*/*/__pycache__/
+*.py[cod]
+*$py.class
+
+# databases & checkpoints
+*.db
+*.sqlite
+*.sqlite3
+backend/data/*.db
+backend/checkpoints/
+backend/data/uploads/
+backend/data/handwriting/
+
+# misc & OS
 .DS_Store
 *.pem
-
-# debug
+Thumbs.db
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# env files (NEVER commit secrets or API keys)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
 
-# vercel
+# vercel & next
 .vercel
-
-# typescript
 *.tsbuildinfo
 next-env.d.ts

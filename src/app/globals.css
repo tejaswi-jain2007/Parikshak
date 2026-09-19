@@ -1,26 +1,102 @@
+@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Patrick+Hand&family=Press+Start+2P&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;700&display=swap');
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --brandPurple: #BD64E8;
+  --brandBlue: #2EA9FF;
+  --brandPink: #F85BB5;
+  --brandDeepIndigo: #4F17E6;
+  --brandYellow: #FCD34D;
+  --brandGray: #C4CED7;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* ── Hand-drawn Notebook & Desk Mat Styles ── */
+.font-handwriting {
+  font-family: 'Patrick Hand', 'Caveat', cursive, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+.font-caveat {
+  font-family: 'Caveat', cursive, sans-serif;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.font-pixel {
+  font-family: 'Press Start 2P', monospace, sans-serif;
+}
+
+.desk-mat {
+  background-color: #1e1e24;
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.ruled-paper {
+  background-color: #fcfbf7;
+  background-image: 
+    linear-gradient(90deg, transparent 72px, #f87171 73px, transparent 74px),
+    linear-gradient(#e5e7eb 1px, transparent 1px);
+  background-size: 100% 100%, 100% 32px;
+  background-position: 0 0, 0 16px;
+}
+
+.washi-tape {
+  background: rgba(226, 232, 240, 0.75);
+  border: 1px dashed rgba(148, 163, 184, 0.5);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(2px);
+}
+
+.washi-tape-blue {
+  background: rgba(147, 197, 253, 0.75);
+  border: 1px dashed rgba(96, 165, 250, 0.6);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
+}
+
+.washi-tape-yellow {
+  background: rgba(254, 240, 138, 0.85);
+  border: 1px dashed rgba(234, 179, 8, 0.5);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.08);
+}
+
+.folder-tab-shape {
+  clip-path: polygon(0% 0%, 180px 0%, 210px 100%, 100% 100%, 100% 100%, 0% 100%);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── High tactile squircle curves matching visual reference & code.html ── */
+.squircle-shape {
+  border-radius: 34px !important;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+}
+
+.module-card:hover .squircle-shape {
+  transform: translateY(-4px) scale(1.03);
+}
+
+.shadow-soft-card {
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.04) !important;
+}
+
+.shadow-hover-card {
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08) !important;
+}
+
+.shadow-squircle-glow {
+  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.15) !important;
 }
