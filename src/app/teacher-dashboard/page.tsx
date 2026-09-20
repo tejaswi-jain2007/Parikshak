@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuthRole } from "@/context/AuthRoleContext";
-import { ParikshakAPI, AnswerSheetItem, BoardItem } from "@/lib/api";
+import { ParikshakAPI, AnswerSheetItem, BoardItem, ReevaluationCaseItem } from "@/lib/api";
 import FeedAnswerSheetModal from "@/components/modals/FeedAnswerSheetModal";
 import {
   GraduationCap,
@@ -26,7 +26,8 @@ import {
   ListOrdered,
   PlusCircle,
   Check,
-  Loader2
+  Loader2,
+  Scale
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +35,7 @@ export default function TeacherDashboardPage() {
   const { session, openLoginModal } = useAuthRole();
   const [sheets, setSheets] = useState<AnswerSheetItem[]>([]);
   const [boards, setBoards] = useState<BoardItem[]>([]);
+  const [reevaluations, setReevaluations] = useState<ReevaluationCaseItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isFeedModalOpen, setIsFeedModalOpen] = useState(false);
   const [quickFeedStatus, setQuickFeedStatus] = useState<string | null>(null);
@@ -44,10 +46,12 @@ export default function TeacherDashboardPage() {
     Promise.all([
       ParikshakAPI.listAnswerSheets().catch(() => []),
       ParikshakAPI.listBoards().catch(() => ({ status: "OK", boards: [] })),
+      ParikshakAPI.listReevaluations().catch(() => ({ status: "OK", total_cases: 0, cases: [] })),
     ])
-      .then(([sheetsRes, boardsRes]) => {
+      .then(([sheetsRes, boardsRes, revalRes]) => {
         setSheets(sheetsRes);
         setBoards(boardsRes.boards);
+        setReevaluations(revalRes.cases || []);
       })
       .finally(() => setIsLoading(false));
   }, []);
@@ -216,6 +220,93 @@ export default function TeacherDashboardPage() {
             </Link>
           </div>
         </div>
+
+        {/* ── PRIORITY: BOARD-ASSIGNED RE-EVALUATION SCRUTINY COPIES ── */}
+        {reevaluations.filter(r => r.status === "ASSIGNED" || r.status === "UNDER_REVIEW").length > 0 && (
+          <div className="p-6 rounded-3xl bg-amber-50 border-2 border-stone-800 shadow-[6px_6px_0px_0px_rgba(28,25,23,0.9)] mb-8 space-y-4 relative overflow-hidden animate-fade-in">
+            <div className="washi-tape washi-tape-yellow absolute -top-3 left-10 w-32 h-6 rotate-[-2deg] pointer-events-none" />
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-stone-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-400 border-2 border-stone-900 flex items-center justify-center font-black text-stone-900">
+                  <Scale className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-pixel text-[9px] text-rose-950 bg-rose-200 px-2 py-0.5 rounded border border-rose-400">
+                      PRIORITY DISPATCH
+                    </span>
+                    <span className="text-xs font-handwriting text-stone-600">
+                      Action Required: Board Appointed Scrutiny
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-black text-stone-900">
+                    Board-Assigned Candidate Re-Evaluation Copies ({reevaluations.filter(r => r.status === "ASSIGNED" || r.status === "UNDER_REVIEW").length})
+                  </h3>
+                </div>
+              </div>
+
+              <span className="text-xs font-bold text-amber-950 bg-amber-200/80 px-3 py-1 rounded-full border border-amber-400">
+                Checked copies automatically routed to your desk
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {reevaluations
+                .filter(r => r.status === "ASSIGNED" || r.status === "UNDER_REVIEW")
+                .map((rc) => (
+                  <div
+                    key={rc.id}
+                    className="p-4 rounded-2xl bg-white border-2 border-stone-800 shadow-[3px_3px_0px_0px_rgba(28,25,23,0.9)] space-y-3 flex flex-col justify-between"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-xs font-black text-amber-900 bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
+                          {rc.id}
+                        </span>
+                        <span className="text-[10px] font-bold text-stone-500">
+                          1st Score: <strong className="text-stone-900">{rc.original_score}/{rc.max_marks}</strong>
+                        </span>
+                      </div>
+
+                      <div>
+                        <h4 className="text-sm font-black text-stone-900">{rc.student_name}</h4>
+                        <p className="text-xs font-mono text-stone-600">Roll: {rc.roll_number} • {rc.board_id}</p>
+                        <p className="text-xs font-bold text-indigo-900 mt-0.5">{rc.subject}</p>
+                      </div>
+
+                      <div className="p-2.5 bg-blue-50/80 rounded-xl border border-blue-200 text-xs text-blue-950 space-y-1">
+                        <strong className="block text-[10px] uppercase text-blue-800 font-black">
+                          Student Appeal ({rc.disputed_question}):
+                        </strong>
+                        <p className="italic leading-snug">&ldquo;{rc.student_remarks}&rdquo;</p>
+                      </div>
+
+                      {rc.board_notes && (
+                        <p className="text-[11px] text-stone-600 italic">
+                          <strong>Board Directive:</strong> {rc.board_notes}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-stone-200 flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+                        ✓ Copy Ready for Review
+                      </span>
+
+                      <Link
+                        href={`/evaluation?sheet_id=${rc.sheet_db_id || 9}&mode=reevaluation&reval_id=${rc.id}`}
+                        className="px-4 py-2 bg-stone-900 hover:bg-stone-800 text-amber-300 font-extrabold text-xs rounded-xl border-2 border-stone-900 shadow-[2px_2px_0px_0px_rgba(28,25,23,0.9)] hover:translate-x-0.5 hover:translate-y-0.5 transition flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+                        <span>Open Checked Copy →</span>
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
 
         {/* ── 4 KPI STAT CARDS (PINNED WITH WASHI TAPE) ── */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">

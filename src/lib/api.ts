@@ -990,7 +990,109 @@ export const ParikshakAPI = {
       body: JSON.stringify(payload),
     });
   },
+
+  async listReevaluations(params?: {
+    board_id?: string;
+    teacher_id?: string;
+    roll_number?: string;
+    status?: string;
+  }): Promise<{
+    status: string;
+    total_cases: number;
+    pending_count: number;
+    assigned_count: number;
+    resolved_count: number;
+    cases: ReevaluationCaseItem[];
+  }> {
+    const q = new URLSearchParams();
+    if (params?.board_id) q.set("board_id", params.board_id);
+    if (params?.teacher_id) q.set("teacher_id", params.teacher_id);
+    if (params?.roll_number) q.set("roll_number", params.roll_number);
+    if (params?.status) q.set("status", params.status);
+    return fetchAPI(`/api/v1/reevaluations?${q.toString()}`);
+  },
+
+  async applyReevaluation(payload: {
+    student_name: string;
+    roll_number: string;
+    board_id: string;
+    session_id?: string;
+    subject: string;
+    sheet_db_id?: number;
+    pdf_url?: string;
+    original_score: number;
+    max_marks: number;
+    disputed_question: string;
+    student_remarks: string;
+    student_email?: string;
+  }): Promise<{
+    status: string;
+    message: string;
+    case: ReevaluationCaseItem;
+  }> {
+    return fetchAPI("/api/v1/reevaluations/apply", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async assignTeacherToReeval(revalId: string, payload: {
+    teacher_id: string;
+    teacher_name: string;
+    board_notes?: string;
+  }): Promise<{
+    status: string;
+    message: string;
+    case: ReevaluationCaseItem;
+  }> {
+    return fetchAPI(`/api/v1/reevaluations/${revalId}/assign-teacher`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async submitReevalReview(revalId: string, payload: {
+    revised_score: number;
+    teacher_notes: string;
+    verdict?: "INCREASED" | "UPHELD" | "DECREASED";
+    disputed_question_marks?: number;
+  }): Promise<{
+    status: string;
+    message: string;
+    case: ReevaluationCaseItem;
+  }> {
+    return fetchAPI(`/api/v1/reevaluations/${revalId}/submit-review`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
 };
+
+export interface ReevaluationCaseItem {
+  id: string;
+  student_name: string;
+  roll_number: string;
+  board_id: string;
+  session_id?: string;
+  subject: string;
+  sheet_db_id?: number;
+  pdf_url?: string;
+  original_score: number;
+  max_marks: number;
+  disputed_question: string;
+  student_remarks: string;
+  status: "PENDING_ASSIGNMENT" | "ASSIGNED" | "UNDER_REVIEW" | "RESOLVED";
+  assigned_teacher_id?: string;
+  assigned_teacher_name?: string;
+  assigned_at?: string;
+  board_notes?: string;
+  revised_score?: number;
+  score_delta?: number;
+  teacher_notes?: string;
+  verdict?: "INCREASED" | "UPHELD" | "DECREASED";
+  resolved_at?: string;
+  applied_at: string;
+}
 
 export interface BoardTeacherItem {
   id: string;

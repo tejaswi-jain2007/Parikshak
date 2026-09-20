@@ -12,6 +12,7 @@ from app.api.v1.anomalies import router as anomalies_router
 from app.api.v1.memory import router as memory_router
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.boards import router as boards_router
+from app.api.v1.reevaluations import router as reevaluations_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -49,6 +50,7 @@ app.include_router(anomalies_router, prefix=settings.API_V1_STR)
 app.include_router(memory_router, prefix=settings.API_V1_STR)
 app.include_router(analytics_router, prefix=settings.API_V1_STR)
 app.include_router(boards_router, prefix=settings.API_V1_STR)
+app.include_router(reevaluations_router, prefix=settings.API_V1_STR)
 
 @app.get("/")
 @app.get("/health")

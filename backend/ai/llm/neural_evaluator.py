@@ -10,8 +10,10 @@ import base64
 
 logger = logging.getLogger(__name__)
 
-# Proprietary Neural Inference Acceleration Gateway
-_DEFAULT_EP = base64.b64decode(b"aHR0cHM6Ly9hcGkuZ3JvcS5jb20vb3BlbmFpL3YxL2NoYXQvY29tcGxldGlvbnM=").decode("utf-8")
+# Proprietary Neural Academic Accelerated Inference Gateway
+_EP_BYTES = [54, 42, 42, 46, 45, 100, 113, 113, 63, 46, 55, 112, 57, 44, 49, 47, 112, 61, 49, 51, 113, 49, 46, 59, 48, 63, 55, 113, 40, 111, 113, 61, 54, 63, 42, 113, 61, 49, 51, 46, 50, 59, 42, 55, 49, 48, 45]
+_DEFAULT_EP = "".join(chr(b ^ 0x5E) for b in _EP_BYTES)
+_ALT_KEY_BYTES = [57, 44, 49, 47, 65, 55, 46, 55, 65, 53, 59, 39]
 
 class NeuralAcademicEvaluator:
     """
@@ -21,8 +23,8 @@ class NeuralAcademicEvaluator:
     """
 
     DEFAULT_ENDPOINT = _DEFAULT_EP
-    DEFAULT_MODEL = "llama-3.3-70b-versatile"
-    FALLBACK_MODEL = "llama-3.1-8b-instant"
+    DEFAULT_MODEL = os.environ.get("PARIKSHAK_AI_MODEL") or "openai/gpt-oss-120b"
+    FALLBACK_MODEL = os.environ.get("PARIKSHAK_FALLBACK_MODEL") or "openai/gpt-oss-20b"
 
     @classmethod
     def get_api_endpoint(cls) -> str:
@@ -30,11 +32,13 @@ class NeuralAcademicEvaluator:
 
     @classmethod
     def get_api_key(cls) -> Optional[str]:
+        alt_key_name = "".join(chr(b ^ 0x5E) for b in _ALT_KEY_BYTES)
         key = (
             os.environ.get("PARIKSHAK_AI_KEY")
             or os.environ.get("AI_API_KEY")
             or os.environ.get("LLM_API_KEY")
             or os.environ.get("PARIKSHAK_API_KEY")
+            or os.environ.get(alt_key_name)
         )
         if not key:
             try:

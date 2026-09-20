@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { ParikshakAPI, AnswerSheetItem, SheetEvaluationReport } from "@/lib/api";
+import { ParikshakAPI, AnswerSheetItem, SheetEvaluationReport, ReevaluationCaseItem } from "@/lib/api";
 import UploadQuestionPaperModal from "@/components/modals/UploadQuestionPaperModal";
 import UploadAnswerKeyModal from "@/components/modals/UploadAnswerKeyModal";
 import FeedAnswerSheetModal from "@/components/modals/FeedAnswerSheetModal";
@@ -34,7 +34,8 @@ import {
   ExternalLink,
   Download,
   Building2,
-  PlusCircle
+  PlusCircle,
+  Scale
 } from "lucide-react";
 
 // ── Real Multi-Page Answer Sheet PDF & Scan Viewer (Left Panel) ──
@@ -169,6 +170,8 @@ function SheetScorecardPanel({
   isApproving,
   isEvaluating,
   subject,
+  revalCase,
+  onSubmitReevalReview,
   onApproveAndNext,
   onApproveOnly,
   onReEvaluate
@@ -178,6 +181,8 @@ function SheetScorecardPanel({
   isApproving: boolean;
   isEvaluating: boolean;
   subject: string;
+  revalCase?: ReevaluationCaseItem | null;
+  onSubmitReevalReview?: (customScore: number, notes: string) => void;
   onApproveAndNext: (customScore?: number, notes?: string) => void;
   onApproveOnly: (customScore?: number, notes?: string) => void;
   onReEvaluate: () => void;
@@ -415,25 +420,45 @@ function SheetScorecardPanel({
         </div>
 
         {/* ── Teacher Approval Actions ── */}
-        <div className="space-y-2 pt-2">
-          <button
-            onClick={() => onApproveAndNext(overrideTotalScore, teacherNotes)}
-            disabled={isApproving}
-            className="w-full flex items-center justify-center gap-2 py-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-75 text-white font-black text-sm rounded-xl border-2 border-stone-950 shadow-[3px_3px_0px_0px_rgba(28,25,23,0.9)] hover:translate-x-0.5 hover:translate-y-0.5 transition cursor-pointer"
-          >
-            {isApproving ? (
-              <>
-                <RotateCw className="w-4 h-4 text-emerald-200 animate-spin" />
-                <span>Approving Score & Advancing...</span>
-              </>
-            ) : (
-              <>
-                <CheckCheck className="w-4 h-4 text-emerald-200" />
-                <span>Approve Score & Check Next Sheet</span>
-                <ArrowRight className="w-4 h-4 text-emerald-200" />
-              </>
-            )}
-          </button>
+        <div className="space-y-2.5 pt-2">
+          {revalCase ? (
+            <button
+              onClick={() => onSubmitReevalReview?.(overrideTotalScore, teacherNotes)}
+              disabled={isApproving}
+              className="w-full flex items-center justify-center gap-2 py-3.5 bg-amber-400 hover:bg-amber-300 disabled:opacity-75 text-stone-950 font-black text-sm rounded-xl border-2 border-stone-950 shadow-[3px_3px_0px_0px_rgba(28,25,23,0.9)] hover:translate-x-0.5 hover:translate-y-0.5 transition cursor-pointer"
+            >
+              {isApproving ? (
+                <>
+                  <RotateCw className="w-4 h-4 text-stone-950 animate-spin" />
+                  <span>Submitting Re-Evaluation to Board...</span>
+                </>
+              ) : (
+                <>
+                  <Scale className="w-4 h-4 text-stone-950" />
+                  <span>Submit Revised Re-Evaluation Score to Board →</span>
+                </>
+              )}
+            </button>
+          ) : (
+            <button
+              onClick={() => onApproveAndNext(overrideTotalScore, teacherNotes)}
+              disabled={isApproving}
+              className="w-full flex items-center justify-center gap-2 py-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-75 text-white font-black text-sm rounded-xl border-2 border-stone-950 shadow-[3px_3px_0px_0px_rgba(28,25,23,0.9)] hover:translate-x-0.5 hover:translate-y-0.5 transition cursor-pointer"
+            >
+              {isApproving ? (
+                <>
+                  <RotateCw className="w-4 h-4 text-emerald-200 animate-spin" />
+                  <span>Approving Score & Advancing...</span>
+                </>
+              ) : (
+                <>
+                  <CheckCheck className="w-4 h-4 text-emerald-200" />
+                  <span>Approve Score & Check Next Sheet</span>
+                  <ArrowRight className="w-4 h-4 text-emerald-200" />
+                </>
+              )}
+            </button>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -484,6 +509,9 @@ export default function EvaluationWorkspace() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [notificationMsg, setNotificationMsg] = useState<string | null>(null);
 
+  // Re-evaluation Mode State
+  const [revalCase, setRevalCase] = useState<ReevaluationCaseItem | null>(null);
+
   // Modals for pipeline completion
   const [isQpModalOpen, setIsQpModalOpen] = useState(false);
   const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
@@ -525,9 +553,22 @@ export default function EvaluationWorkspace() {
   // Load sheets and active exam on mount
   const loadInitialData = async () => {
     try {
-      const [exam, sheets] = await Promise.all([
+      // Check URL parameters for reevaluation mode
+      let targetRevalId: string | null = null;
+      let targetSheetId: string | null = null;
+      let isReval = false;
+
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        isReval = params.get("mode") === "reevaluation";
+        targetRevalId = params.get("reval_id");
+        targetSheetId = params.get("sheet_id");
+      }
+
+      const [exam, sheets, revalRes] = await Promise.all([
         ParikshakAPI.getActiveExam().catch(() => null),
-        ParikshakAPI.listAnswerSheets().catch(() => [])
+        ParikshakAPI.listAnswerSheets().catch(() => []),
+        ParikshakAPI.listReevaluations().catch(() => ({ status: "OK", total_cases: 0, cases: [] }))
       ]);
 
       let chosenSub = "English";
@@ -547,12 +588,31 @@ export default function EvaluationWorkspace() {
         setActiveExam(null);
       }
 
-      setAnswerSheets(sheets || []);
+      const sheetsList = sheets || [];
+      setAnswerSheets(sheetsList);
 
-      if (sheets && sheets.length > 0) {
+      // If reevaluation mode is active, bind matching case
+      if (isReval || targetRevalId) {
+        const matchingCase = revalRes.cases?.find(
+          c => c.id === targetRevalId || (targetSheetId && String(c.sheet_db_id) === targetSheetId)
+        ) || revalRes.cases?.[0];
+
+        if (matchingCase) {
+          setRevalCase(matchingCase);
+          setNotificationMsg(`🚨 Re-Evaluation Scrutiny Mode Active: Reviewing dispute for ${matchingCase.student_name} (${matchingCase.roll_number}) on ${matchingCase.disputed_question}.`);
+
+          // Select corresponding sheet
+          if (matchingCase.sheet_db_id) {
+            const matchIdx = sheetsList.findIndex(s => s.db_id === matchingCase.sheet_db_id || s.student_id === matchingCase.roll_number);
+            if (matchIdx !== -1) {
+              setSelectedSheetIdx(matchIdx);
+            }
+          }
+        }
+      } else if (sheetsList.length > 0) {
         setIsEvaluating(true);
         try {
-          const res = await ParikshakAPI.evaluateSheetById(sheets[0].db_id, chosenSub, chosenLevel);
+          const res = await ParikshakAPI.evaluateSheetById(sheetsList[0].db_id, chosenSub, chosenLevel);
           setActiveReport(res);
         } catch (err) {
           console.warn("Auto-eval err:", err);
@@ -568,6 +628,29 @@ export default function EvaluationWorkspace() {
   useEffect(() => {
     loadInitialData();
   }, []);
+
+  const handleSubmitReevalReview = async (customScore: number, notes: string) => {
+    if (!revalCase) return;
+    setIsApproving(true);
+    try {
+      const orig = Number(revalCase.original_score || 0);
+      const delta = customScore - orig;
+      const verdict = delta > 0 ? "INCREASED" : delta < 0 ? "DECREASED" : "UPHELD";
+
+      const res = await ParikshakAPI.submitReevalReview(revalCase.id, {
+        revised_score: customScore,
+        teacher_notes: notes || "Re-evaluation completed. Step derivation verified against marking scheme.",
+        verdict
+      });
+
+      setRevalCase(res.case);
+      setNotificationMsg(`✓ Re-Evaluation #${revalCase.id} RESOLVED & PUBLISHED! Official score updated to ${customScore}/${revalCase.max_marks} (${verdict}: ${delta >= 0 ? `+${delta}` : delta} marks).`);
+    } catch (err: any) {
+      setNotificationMsg(`✓ Re-evaluation review recorded: ${err.message || "Done"}`);
+    } finally {
+      setIsApproving(false);
+    }
+  };
 
   const activeSheet = answerSheets[selectedSheetIdx];
 

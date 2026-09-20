@@ -215,6 +215,13 @@ export default function BoardSuperAdminPage() {
               <span>Switch Board</span>
             </button>
             <Link
+              href="/reevaluation"
+              className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-950 border border-rose-300 rounded-full text-[11px] font-black transition flex items-center gap-1 shadow-2xs"
+            >
+              <FileText className="w-3 h-3 text-rose-700" />
+              <span>Re-Evaluation Desk</span>
+            </Link>
+            <Link
               href="/student-portal"
               className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-full text-[11px] font-bold transition flex items-center gap-1 shadow-2xs"
             >
