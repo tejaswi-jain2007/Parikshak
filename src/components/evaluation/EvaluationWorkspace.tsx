@@ -217,8 +217,17 @@ function SheetScorecardPanel({
     }
   };
 
+  const docStatus = (report?.status || sheet?.status || "QUEUED").toUpperCase();
+  const isRejected = [
+    "INVALID_DOCUMENT",
+    "INVALID_PDF",
+    "SUBJECT_MISMATCH",
+    "IRRELEVANT_DOCUMENT",
+    "LOW_QUALITY_OCR",
+  ].includes(docStatus);
+
   // Dynamically compute live deductions list synchronized with current scores
-  const liveDeductions = (report?.question_evaluations || []).flatMap((q) => {
+  const questionLevelDeductions = (report?.question_evaluations || []).flatMap((q) => {
     const qScore = questionOverrides[q.question_id] !== undefined ? questionOverrides[q.question_id] : q.awarded_marks;
     const qLost = Math.max(0, Math.round((q.max_marks - qScore) * 10) / 10);
     if (qLost <= 0) return [];
@@ -237,6 +246,11 @@ function SheetScorecardPanel({
     }];
   });
 
+  const liveDeductions =
+    questionLevelDeductions.length > 0
+      ? questionLevelDeductions
+      : (report?.deductions_summary || []);
+
   return (
     <div className="ruled-paper border-2 border-stone-800 rounded-2xl shadow-[6px_6px_0px_0px_rgba(28,25,23,0.9)] flex flex-col h-full overflow-y-auto p-5 relative">
       {/* Top Corner Washi Tapes */}
@@ -252,7 +266,12 @@ function SheetScorecardPanel({
                 <span className="font-pixel text-[9px] text-purple-900 bg-purple-200/80 px-2 py-0.5 rounded border border-purple-400">
                   SCORECARD
                 </span>
-                <span className="text-xs font-handwriting text-stone-600 text-base">Evaluated Script</span>
+                <span className={cn(
+                  "text-xs font-handwriting text-base",
+                  isRejected ? "text-rose-700 font-bold" : "text-stone-600"
+                )}>
+                  {isRejected ? "Rejected / Flagged Script" : "Evaluated Script"}
+                </span>
               </div>
               <h3 className="text-lg font-black text-stone-900 mt-1">
                 {sheet?.student_id}
@@ -275,7 +294,11 @@ function SheetScorecardPanel({
             <div className="bg-white/70 p-2 rounded-lg border border-stone-300">
               <span className="text-[10px] text-stone-500 block font-bold">AI Confidence</span>
               <span className="text-xs font-extrabold text-stone-800">
-                {report ? `${report.confidence}%` : "95%"}
+                {report
+                  ? `${report.confidence}%`
+                  : sheet?.confidence !== undefined
+                  ? `${sheet.confidence}%`
+                  : "—"}
               </span>
             </div>
             <div className="bg-rose-100/70 p-2 rounded-lg border border-rose-300">
@@ -292,6 +315,28 @@ function SheetScorecardPanel({
             </div>
           </div>
         </div>
+
+        {/* ── Rejection Banner for Wrong Subject / Irrelevant / Corrupt / Unreadable Sheets ── */}
+        {isRejected && (
+          <div className="p-4 rounded-xl bg-rose-100 border-2 border-rose-700 shadow-[3px_3px_0px_0px_rgba(190,18,60,0.45)] space-y-1.5">
+            <div className="flex items-center gap-2 text-rose-950 font-black text-xs uppercase tracking-wide">
+              <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0" />
+              <span>
+                {docStatus === "SUBJECT_MISMATCH"
+                  ? "Wrong Subject Answer Sheet Detected"
+                  : docStatus === "IRRELEVANT_DOCUMENT"
+                  ? "Irrelevant / Non-Exam Document"
+                  : docStatus === "LOW_QUALITY_OCR"
+                  ? "Unreadable / Low-Quality Handwriting OCR"
+                  : "Invalid or Corrupted PDF Document"}
+              </span>
+            </div>
+            <p className="text-xs text-rose-900 font-semibold leading-relaxed">
+              {report?.ai_general_feedback ||
+                "This uploaded sheet failed Subject & Question Paper verification. 0 marks awarded — please upload a valid answer sheet matching this exam."}
+            </p>
+          </div>
+        )}
 
         {/* ── Deduction & Error Analysis ("Marks Kahan Kate") ── */}
         <div className="p-4 rounded-xl bg-rose-50/80 border-2 border-rose-900/40 space-y-3">
@@ -325,6 +370,14 @@ function SheetScorecardPanel({
                   )}
                 </div>
               ))}
+            </div>
+          ) : isRejected || currentMarksLost > 0 ? (
+            <div className="p-3 bg-white rounded-lg border-2 border-rose-300 text-xs text-rose-900 flex items-center gap-2 font-bold">
+              <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0" />
+              <span>
+                {report?.ai_general_feedback ||
+                  `Sheet rejected or incomplete (${currentAwarded}/${totalMax}). Please upload a clear answer sheet matching the exam subject and question paper.`}
+              </span>
             </div>
           ) : (
             <div className="p-3 bg-white rounded-lg border-2 border-emerald-300 text-xs text-emerald-900 flex items-center gap-2 font-bold">
@@ -439,6 +492,11 @@ function SheetScorecardPanel({
                 </>
               )}
             </button>
+          ) : isRejected ? (
+            <div className="w-full flex items-center justify-center gap-2 py-3 bg-rose-100 text-rose-900 font-black text-xs rounded-xl border-2 border-rose-700 cursor-not-allowed select-none">
+              <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0" />
+              <span>Evaluation Blocked ({docStatus}) — Cannot Approve Flagged Sheet</span>
+            </div>
           ) : (
             <button
               onClick={() => onApproveAndNext(overrideTotalScore, teacherNotes)}
@@ -463,10 +521,10 @@ function SheetScorecardPanel({
           <div className="grid grid-cols-2 gap-2">
             <button
               onClick={() => onApproveOnly(overrideTotalScore, teacherNotes)}
-              disabled={isApproving}
-              className="py-2 px-3 bg-stone-100 hover:bg-stone-200 disabled:opacity-75 border-2 border-stone-800 text-stone-800 font-bold text-xs rounded-xl shadow-[2px_2px_0px_0px_rgba(28,25,23,0.8)] transition cursor-pointer text-center"
+              disabled={isApproving || isRejected}
+              className="py-2 px-3 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 disabled:cursor-not-allowed border-2 border-stone-800 text-stone-800 font-bold text-xs rounded-xl shadow-[2px_2px_0px_0px_rgba(28,25,23,0.8)] transition cursor-pointer text-center"
             >
-              {isApproving ? "Saving..." : "Approve This Sheet Only"}
+              {isRejected ? "Approval Blocked" : isApproving ? "Saving..." : "Approve This Sheet Only"}
             </button>
             <button
               onClick={onReEvaluate}
@@ -519,15 +577,44 @@ export default function EvaluationWorkspace() {
 
   // Helper to map DB Exam subject to evaluator category
   const mapExamSubjectToModel = (examSub?: string): string => {
-    if (!examSub) return "English";
+    if (!examSub) return "Computer Science";
     const lower = examSub.toLowerCase();
-    if (lower.includes("math") || lower.includes("calculus") || lower.includes("algebra") || lower.includes("stat")) return "Mathematics";
-    if (lower.includes("computer") || lower.includes("code") || lower.includes("programming") || lower.includes("it") || lower.includes("ip") || lower.includes("bca")) return "Computer Science";
-    if (lower.includes("social") || lower.includes("history") || lower.includes("geography") || lower.includes("civics") || lower.includes("pol") || lower.includes("eco")) return "Social Science";
-    if (lower.includes("hindi") || lower.includes("हिंदी") || lower.includes("sanskrit")) return "Hindi";
-    if (lower.includes("english") || lower.includes("lit") || lower.includes("grammar")) return "English";
-    if (lower.includes("science") || lower.includes("physic") || lower.includes("chem") || lower.includes("bio")) return "Science";
-    return examSub;
+    if (
+      /\b(computer|computing|cloud|distributed|code|programming|software|informatics|data\s*structures?|algorithms?|compiler|database|dbms|cyber|security|network|networking|machine\s*learning|deep\s*learning|operating\s*systems?|information\s*technology|it|ip|ai|os|bca|mca|btech|cs-?\d*)\b/i.test(
+        lower
+      )
+    ) {
+      return "Computer Science";
+    }
+    if (/\b(math|maths|mathematics|calculus|algebra|geometry|trigonometry|stat|statistics)\b/i.test(lower)) {
+      return "Mathematics";
+    }
+    if (/\b(social|history|geography|civics|political|economics|sociology|psychology)\b/i.test(lower)) {
+      return "Social Science";
+    }
+    if (/\b(hindi|sanskrit)\b/i.test(lower) || lower.includes("हिंदी") || lower.includes("संस्कृत")) {
+      return "Hindi";
+    }
+    if (/\b(english|literature|grammar|poetry|language)\b/i.test(lower)) {
+      return "English";
+    }
+    if (/\b(science|physics|chemistry|biology|botany|zoology|mechanics|biotech)\b/i.test(lower)) {
+      return "Science";
+    }
+    return "Computer Science";
+  };
+
+  const mapExamLevelToOption = (examLevel?: string, examTitle?: string): string => {
+    const combined = `${examLevel || ""} ${examTitle || ""}`.toLowerCase();
+    if (/\b(ph\.?d|doctorate|research)\b/i.test(combined)) return "Ph.D. / Research";
+    if (/\b(m\.?tech|m\.?sc|mba|mca|postgraduate|pg|master)\b/i.test(combined)) return "Postgraduate / M.Sc";
+    if (/\b(jee|neet|competitive|gate|upsc)\b/i.test(combined)) return "Competitive / JEE / NEET";
+    if (/\b(b\.?tech|btech|b\.?e|b\.?sc|bca|undergraduate|sem|semester|university|higher\s*education)\b/i.test(combined)) {
+      return "B.Tech / Undergraduate";
+    }
+    if (/\b(class\s*10|10th|secondary)\b/i.test(combined)) return "Class 10";
+    if (/\b(class\s*12|12th|senior\s*secondary)\b/i.test(combined)) return "Class 12";
+    return "Class 12";
   };
 
   const handleSheetFed = async (newSheet: AnswerSheetItem) => {
@@ -580,10 +667,8 @@ export default function EvaluationWorkspace() {
           chosenSub = mapExamSubjectToModel(exam.subject);
           setSubject(chosenSub);
         }
-        if (exam.academic_level) {
-          chosenLevel = exam.academic_level;
-          setAcademicLevel(chosenLevel);
-        }
+        chosenLevel = mapExamLevelToOption(exam.academic_level, exam.title);
+        setAcademicLevel(chosenLevel);
       } else {
         setActiveExam(null);
       }

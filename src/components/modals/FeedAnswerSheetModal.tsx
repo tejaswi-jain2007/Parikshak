@@ -90,7 +90,7 @@ export default function FeedAnswerSheetModal({
         score: 0,
         max_score: 70.0,
         status: "QUEUED",
-        confidence: 95.0,
+        confidence: 0,
         created_at: new Date().toISOString().replace("T", " ").slice(0, 16)
       };
 
@@ -123,7 +123,7 @@ export default function FeedAnswerSheetModal({
         score: res.score || 62.0,
         max_score: res.max_score || 70.0,
         status: "QUEUED",
-        confidence: 95.0,
+        confidence: 0,
         created_at: new Date().toISOString().replace("T", " ").slice(0, 16)
       };
 

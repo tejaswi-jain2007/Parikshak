@@ -642,14 +642,20 @@ export default function TeacherDashboardPage() {
         onClose={() => setIsFeedModalOpen(false)}
         activeExamCode="RGPV-CS-702"
         activeSubject="Cloud Computing & Distributed Systems (CS-702)"
-        onSuccess={(newSheet) => {
+        onSuccess={async (newSheet) => {
           setSheets((prev) => {
-            const exists = prev.some((s) => s.student_id === newSheet.student_id);
+            const exists = prev.some((s) => s.db_id === newSheet.db_id);
             if (exists) return prev;
             return [...prev, newSheet];
           });
-          setQuickFeedStatus(`✓ Candidate ${newSheet.student_id} authentic handwritten booklet fed successfully!`);
+          setQuickFeedStatus(`✓ Candidate ${newSheet.student_id} booklet uploaded & added to queue!`);
           setTimeout(() => setQuickFeedStatus(null), 6000);
+          try {
+            const fresh = await ParikshakAPI.listAnswerSheets();
+            if (fresh) setSheets(fresh);
+          } catch {
+            // keep optimistic update
+          }
         }}
       />
     </div>

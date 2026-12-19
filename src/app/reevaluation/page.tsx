@@ -188,18 +188,18 @@ export default function ReEvaluationPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="font-pixel text-[9px] text-amber-900 bg-amber-200/80 px-2 py-0.5 rounded border border-amber-400">
+            <span className="font-pixel text-[9px] text-amber-200 bg-amber-500/20 px-2 py-0.5 rounded border border-amber-400/40">
               BOARD GOVERNANCE DESK
             </span>
-            <span className="text-xs font-handwriting text-stone-600 text-base">
+            <span className="text-xs font-handwriting text-slate-300 text-base">
               Examination Scrutiny &amp; Challenge Bye-laws
             </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-stone-900 flex items-center gap-2.5 mt-1">
-            <Scale className="w-7 h-7 text-indigo-700" />
+          <h1 className="text-2xl sm:text-3xl font-black text-white flex items-center gap-2.5 mt-1 drop-shadow-sm">
+            <Scale className="w-7 h-7 text-indigo-400 shrink-0" />
             <span>Student Re-Evaluation &amp; Examiner Appointment Hub</span>
           </h1>
-          <p className="text-xs text-stone-600 mt-1 max-w-2xl font-medium">
+          <p className="text-xs text-slate-300 mt-1 max-w-2xl font-medium">
             When candidates file scrutiny petitions on the Student Portal, the Board reviews the appeal, appoints a qualified independent teacher, and automatically dispatches the checked booklet to the evaluator&apos;s workspace.
           </p>
         </div>
@@ -263,13 +263,13 @@ export default function ReEvaluationPage() {
       </div>
 
       {/* ── FILTER TABS ── */}
-      <div className="flex flex-wrap items-center gap-2 border-b-2 border-stone-800 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/15 pb-3">
         <button
           onClick={() => { setActiveTab("ALL"); setSelectedCaseIdx(0); }}
           className={cn(
             "px-4 py-1.5 rounded-xl font-black text-xs transition cursor-pointer border-2",
             activeTab === "ALL"
-              ? "bg-stone-900 text-amber-300 border-stone-900 shadow-[2px_2px_0px_0px_rgba(28,25,23,0.9)]"
+              ? "bg-stone-900 text-amber-300 border-amber-400 shadow-[2px_2px_0px_0px_rgba(251,191,36,0.35)]"
               : "bg-white text-stone-700 border-stone-300 hover:bg-stone-100"
           )}
         >
@@ -327,7 +327,7 @@ export default function ReEvaluationPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left: Cases Selector Column */}
           <div className="space-y-3">
-            <span className="text-xs font-black uppercase text-stone-700 tracking-wider block">
+            <span className="text-xs font-black uppercase text-slate-200 tracking-wider block">
               Candidate Scrutiny Petitions ({filteredCases.length})
             </span>
 

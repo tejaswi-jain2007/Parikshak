@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import os
 import re
 import json
@@ -6,7 +8,7 @@ import cv2
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func, case
 from sqlalchemy.orm import selectinload
 
 from app.db.session import get_db
@@ -14,9 +16,14 @@ from app.models.models import Examination, QuestionPaper, Evaluation, Evaluation
 from app.schemas.schemas import EvaluationResponse, EvaluationOverrideRequest, EvidenceItem, SheetApprovalRequest
 from ai.nlp.concept_graph_extractor import ConceptGraphExtractor
 from ai.agents.evaluator import ContentAgent, ReasoningAgent, VerifierAgent, JudgeAgent
+from ai.agents.subject_models import SubjectModelRouter
+from ai.handwriting.ocr_parser import DocumentTextExtractor
 from ai.handwriting.preprocessing.image_processor import ImagePreprocessor
 from ai.llm.neural_evaluator import NeuralAcademicEvaluator
+from ai.verification.grammar_spelling_engine import GrammarAndSpellingEngine
+from ai.verification.relevance_guard import DocumentRelevanceValidator
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/evaluations", tags=["AI Evaluations & Human Overrides"])
 
 @router.get("/llm-status", summary="Get Current Neural Engine Acceleration Status")
@@ -154,19 +161,23 @@ async def evaluate_sample_answer(
 
 @router.get("/progress", summary="Get Live Database AI Evaluation Progress Telemetry")
 async def get_evaluation_progress(db: AsyncSession = Depends(get_db)):
-    """Retrieves live database progress statistics across all answer sheets in SQLite."""
+    """Retrieves live database progress statistics across all answer sheets using SQL aggregation."""
     exam_stmt = select(Examination).order_by(Examination.id.desc())
     exam_res = await db.execute(exam_stmt)
     exam = exam_res.scalars().first()
-    
-    sheet_stmt = select(AnswerSheet)
-    sheet_res = await db.execute(sheet_stmt)
-    all_sheets = sheet_res.scalars().all()
 
-    total_sheets = len(all_sheets)
-    evaluated = sum(1 for s in all_sheets if s.status in ["EVALUATED", "APPROVED"])
-    processing = sum(1 for s in all_sheets if s.status == "PROCESSING")
-    queued = sum(1 for s in all_sheets if s.status == "QUEUED")
+    agg_stmt = select(
+        func.count(AnswerSheet.id).label("total"),
+        func.sum(case((AnswerSheet.status.in_(["EVALUATED", "APPROVED"]), 1), else_=0)).label("evaluated"),
+        func.sum(case((AnswerSheet.status == "PROCESSING", 1), else_=0)).label("processing"),
+        func.sum(case((AnswerSheet.status == "QUEUED", 1), else_=0)).label("queued"),
+    )
+    row = (await db.execute(agg_stmt)).one()
+
+    total_sheets = int(row.total or 0)
+    evaluated = int(row.evaluated or 0)
+    processing = int(row.processing or 0)
+    queued = int(row.queued or 0)
     completion_pct = round((evaluated / total_sheets) * 100, 1) if total_sheets > 0 else 0.0
 
     return {
@@ -203,15 +214,22 @@ async def evaluate_image_answer(
     file_ext = os.path.splitext(file.filename)[1].lower() if file.filename else ".jpg"
 
     if file_ext == ".pdf":
-        doc_info = DocumentTextExtractor.extract_from_pdf(image_bytes)
-        extracted_text = doc_info.get("full_text", "Formula: F = m * a = 12.5 * 9.8 = 122.5 N.")
+        doc_info = await asyncio.to_thread(DocumentTextExtractor.extract_from_pdf, image_bytes)
+        extracted_text = (doc_info.get("full_text") or "").strip()
+        ocr_engine = doc_info.get("ocr_engine", "pypdf_text")
+        ocr_confidence = doc_info.get("avg_ocr_confidence", 0.0)
         is_blurry = False
         skew_angle = 0.0
     else:
-        doc_info = DocumentTextExtractor.extract_from_image(image_bytes)
-        extracted_text = doc_info.get("extracted_text", "Formula: F = m * a = 12.5 * 9.8 = 122.5 N.")
+        doc_info = await asyncio.to_thread(DocumentTextExtractor.extract_from_image, image_bytes)
+        extracted_text = (doc_info.get("extracted_text") or "").strip()
+        ocr_engine = doc_info.get("ocr_engine", "rapidocr_onnx")
+        ocr_confidence = doc_info.get("avg_ocr_confidence", 0.0)
         is_blurry = doc_info.get("is_blurry", False)
         skew_angle = 0.0
+
+    if not extracted_text:
+        extracted_text = "No readable handwritten text detected. Please upload a clearer, well-lit scan or configure GEMINI_API_KEY / OPENAI_API_KEY for Vision OCR."
 
     expected_concepts = ["Force", "Mass", "Acceleration", "Newton"]
     required_steps = ["F = m * a", "Substitution", "Calculation", "Unit"]
@@ -250,6 +268,8 @@ async def evaluate_image_answer(
     
     return {
         "file_name": file.filename,
+        "ocr_engine": ocr_engine,
+        "ocr_confidence": round(float(ocr_confidence) * 100, 1) if ocr_confidence <= 1.0 else round(float(ocr_confidence), 1),
         "image_quality": {
             "is_blurry": is_blurry,
             "skew_angle": round(skew_angle, 2),
@@ -332,15 +352,79 @@ async def evaluate_sheet_by_id(
 
     extracted_text = ""
     page_count = 1
-    if sheet.original_file_path and os.path.exists(sheet.original_file_path):
-        with open(sheet.original_file_path, "rb") as f:
-            pdf_bytes = f.read()
-        doc_info = DocumentTextExtractor.extract_from_pdf(pdf_bytes)
-        extracted_text = doc_info.get("full_text") or ""
-        page_count = doc_info.get("page_count", 1)
+    ocr_used = False
+    ocr_engine = "none"
+    ocr_confidence = 0.0
+    doc_invalid_reason = None
 
-    if not extracted_text.strip():
-        extracted_text = f"Student handwritten response sheet ({sheet.anonymous_student_id}) - Multi-page submission verified."
+    if not sheet.original_file_path or not os.path.exists(sheet.original_file_path):
+        doc_invalid_reason = "Answer sheet PDF file is missing on disk or could not be loaded."
+    else:
+        def _read_and_extract(path: str):
+            with open(path, "rb") as f:
+                data = f.read()
+            if not data or not data.lstrip().startswith(b"%PDF-"):
+                return {
+                    "file_type": "PDF_FALLBACK",
+                    "error": "File is not a valid PDF (missing %PDF- header).",
+                    "page_count": 0,
+                    "full_text": "",
+                    "ocr_used": False,
+                    "ocr_engine": "none",
+                    "avg_ocr_confidence": 0.0,
+                }
+            return DocumentTextExtractor.extract_from_pdf(data)
+
+        doc_info = await asyncio.to_thread(_read_and_extract, sheet.original_file_path)
+        extracted_text = (doc_info.get("full_text") or "").strip()
+        page_count = doc_info.get("page_count", 1)
+        ocr_used = bool(doc_info.get("ocr_used", False))
+        ocr_engine = doc_info.get("ocr_engine", "none")
+        ocr_confidence = float(doc_info.get("avg_ocr_confidence", 0.0))
+
+        if doc_info.get("file_type") == "PDF_FALLBACK" or doc_info.get("error"):
+            doc_invalid_reason = f"Invalid or corrupted PDF document: {doc_info.get('error', 'Failed to parse PDF.')}"
+        elif len(extracted_text) < 10:
+            doc_invalid_reason = "No readable handwritten or printed text detected in this PDF (blank, wrong, or unreadable file)."
+
+    if doc_invalid_reason:
+        max_marks = float(sheet.max_score) if (sheet.max_score and float(sheet.max_score) > 0) else 70.0
+        sheet.total_score = 0.0
+        sheet.max_score = max_marks
+        sheet.status = "INVALID_PDF"
+        sheet.overall_confidence = 0.0
+        await db.commit()
+        return {
+            "status": "INVALID_DOCUMENT",
+            "sheet_id": sheet.id,
+            "student_id": sheet.anonymous_student_id,
+            "original_file_name": os.path.basename(sheet.original_file_path) if sheet.original_file_path else f"scan_{sheet.anonymous_student_id}.pdf",
+            "pdf_url": f"/api/v1/exams/sheets/{sheet.id}/pdf",
+            "page_count": page_count,
+            "ocr_used": ocr_used,
+            "ocr_engine": ocr_engine,
+            "ocr_confidence": 0.0,
+            "subject": subject,
+            "academic_level": academic_level,
+            "assigned_ai_model": "Document Integrity Validator",
+            "auto_selected_subject": False,
+            "total_awarded_marks": 0.0,
+            "total_max_marks": max_marks,
+            "percentage": 0.0,
+            "confidence": 0.0,
+            "deductions_summary": [
+                {
+                    "question_id": "DOCUMENT",
+                    "marks_lost": max_marks,
+                    "reason": doc_invalid_reason,
+                    "criterion": "PDF Validity & Readability Check",
+                }
+            ],
+            "total_deductions_count": 1,
+            "total_marks_lost": max_marks,
+            "question_evaluations": [],
+            "ai_general_feedback": f"0 marks awarded. {doc_invalid_reason}",
+        }
 
     # Query attached exam and its questions & rubrics
     exam_stmt = (
@@ -375,6 +459,66 @@ async def evaluate_sheet_by_id(
         for qp in exam.question_papers:
             if qp.questions:
                 db_questions.extend(qp.questions)
+
+    # ── SUBJECT & QUESTION-PAPER RELEVANCE GUARD ──
+    expected_q_texts = [f"{q.question_number}: {q.question_text}" for q in db_questions]
+    relevance_res = await DocumentRelevanceValidator.validate_async(
+        student_text=extracted_text,
+        expected_subject=subject,
+        questions=expected_q_texts,
+        ocr_confidence=ocr_confidence,
+    )
+    if not relevance_res.get("is_valid", False):
+        max_marks = float(sheet.max_score) if (sheet.max_score and float(sheet.max_score) > 0) else 70.0
+        if exam and exam.question_papers and exam.question_papers[0].total_marks:
+            qp_total = float(exam.question_papers[0].total_marks)
+            if qp_total > 0:
+                max_marks = qp_total
+        verdict = relevance_res.get("verdict", "IRRELEVANT_DOCUMENT")
+        detected_subj = relevance_res.get("detected_subject", "Unknown")
+        reason_msg = relevance_res.get(
+            "reason",
+            f"Uploaded document does not match expected subject '{subject}' or the active Question Paper."
+        )
+        sheet.total_score = 0.0
+        sheet.max_score = max_marks
+        sheet.status = verdict
+        sheet.overall_confidence = 0.0
+        await db.commit()
+        return {
+            "status": verdict,
+            "sheet_id": sheet.id,
+            "student_id": sheet.anonymous_student_id,
+            "original_file_name": os.path.basename(sheet.original_file_path) if sheet.original_file_path else f"scan_{sheet.anonymous_student_id}.pdf",
+            "pdf_url": f"/api/v1/exams/sheets/{sheet.id}/pdf",
+            "page_count": page_count,
+            "ocr_used": ocr_used,
+            "ocr_engine": ocr_engine,
+            "ocr_confidence": round(ocr_confidence * 100, 1) if ocr_confidence <= 1.0 else round(ocr_confidence, 1),
+            "subject": subject,
+            "expected_subject": subject,
+            "detected_subject": detected_subj,
+            "academic_level": academic_level,
+            "assigned_ai_model": "Subject & Relevance Guard",
+            "auto_selected_subject": False,
+            "relevance_check": relevance_res,
+            "total_awarded_marks": 0.0,
+            "total_max_marks": max_marks,
+            "percentage": 0.0,
+            "confidence": 0.0,
+            "deductions_summary": [
+                {
+                    "question_id": "MISMATCH",
+                    "marks_lost": max_marks,
+                    "reason": f"[{verdict}] Detected: '{detected_subj}' vs Expected: '{subject}'. {reason_msg}",
+                    "criterion": "Subject & Question Paper Match",
+                }
+            ],
+            "total_deductions_count": 1,
+            "total_marks_lost": max_marks,
+            "question_evaluations": [],
+            "ai_general_feedback": f"0 marks awarded ({verdict}). {reason_msg}",
+        }
 
     question_evaluations = []
     if db_questions:
@@ -435,10 +579,8 @@ async def evaluate_sheet_by_id(
             
             # 1. PARIKSHAK Neural LLM Evaluation (if API Key provided)
             if NeuralAcademicEvaluator.is_available():
-                import asyncio
                 try:
-                    neural_res = await asyncio.to_thread(
-                        NeuralAcademicEvaluator.evaluate_answer,
+                    neural_res = await NeuralAcademicEvaluator.async_evaluate_answer(
                         student_text=q_target_text,
                         question_text=q.question_text,
                         max_marks=q.max_marks,
@@ -448,7 +590,7 @@ async def evaluate_sheet_by_id(
                         model_answer=concept_profile.get("model_solution_text")
                     )
                 except Exception as eval_err:
-                    logger.warning(f"Neural evaluation thread err: {eval_err}")
+                    logger.warning(f"Neural evaluation async err: {eval_err}")
                     neural_res = {"success": False}
                 if neural_res.get("success"):
                     base_awarded = neural_res.get("awarded_marks", q.max_marks * 0.8)
@@ -716,10 +858,21 @@ async def evaluate_sheet_by_id(
             })
     else:
         detected_exam_subject = exam.subject if exam and exam.subject else subject
+        target_total_max = 100.0
+        if exam and exam.question_papers and exam.question_papers[0].total_marks:
+            qp_total = float(exam.question_papers[0].total_marks)
+            if qp_total > 0:
+                target_total_max = qp_total
+        elif sheet.max_score and float(sheet.max_score) > 0:
+            target_total_max = float(sheet.max_score)
+
+        q1_max = round(target_total_max * 0.30, 1)
+        q2_max = round(target_total_max * 0.40, 1)
+        q3_max = round(target_total_max - q1_max - q2_max, 1)
         sub_questions = [
-            ("Q1", f"Section 1: Conceptual Comprehension & Core Definitions ({detected_exam_subject})", 30.0),
-            ("Q2", f"Section 2: Analytical Reasoning, Steps & Problem Formulation ({detected_exam_subject})", 40.0),
-            ("Q3", f"Section 3: Applied Descriptive Solutions & Synthesis", 30.0),
+            ("Q1", f"Section 1: Conceptual Comprehension & Core Definitions ({detected_exam_subject})", q1_max),
+            ("Q2", f"Section 2: Analytical Reasoning, Steps & Problem Formulation ({detected_exam_subject})", q2_max),
+            ("Q3", f"Section 3: Applied Descriptive Solutions & Synthesis", q3_max),
         ]
         question_evaluations = []
         for q_id, q_title, q_max in sub_questions:
@@ -816,34 +969,86 @@ async def evaluate_sheet_by_id(
             effective_awarded += q["awarded_marks"]
             effective_max += q["max_marks"]
 
-    # Match paper ceiling if configured in question paper
+    # Match paper ceiling if configured in question paper (scale questions proportionally so marks & deductions never conflict)
     if exam and exam.question_papers and exam.question_papers[0].total_marks:
         paper_ceiling = float(exam.question_papers[0].total_marks)
         if paper_ceiling > 0 and effective_max > paper_ceiling:
-            effective_max = paper_ceiling
+            scale = paper_ceiling / effective_max
+            for q in question_evaluations:
+                q["max_marks"] = round(q["max_marks"] * scale, 1)
+                q["awarded_marks"] = min(q["max_marks"], max(0.0, round(q["awarded_marks"] * scale, 1)))
+                q_lost_scaled = round(q["max_marks"] - q["awarded_marks"], 1)
+                if q_lost_scaled <= 0.001:
+                    q["status"] = "FULL_MARKS"
+                    q["deductions"] = []
+                else:
+                    q["status"] = "PARTIAL_CREDIT"
+                    # Scale existing deductions to sum exactly to q_lost_scaled
+                    raw_ded_sum = sum(d.get("marks_lost", 0.0) for d in q["deductions"])
+                    if q["deductions"] and raw_ded_sum > 0:
+                        rem = q_lost_scaled
+                        scaled_deds = []
+                        for idx, d in enumerate(q["deductions"]):
+                            if rem <= 0:
+                                break
+                            if idx == len(q["deductions"]) - 1:
+                                loss = round(rem, 1)
+                            else:
+                                loss = round(min(rem, d["marks_lost"] * (q_lost_scaled / raw_ded_sum)), 1)
+                            if loss > 0:
+                                scaled_deds.append({**d, "marks_lost": loss})
+                                rem = round(rem - loss, 1)
+                        q["deductions"] = scaled_deds
+            # Recompute totals from scaled questions (respecting choice groups)
+            effective_max = 0.0
+            effective_awarded = 0.0
+            processed_choice_groups = set()
+            for q in question_evaluations:
+                c_grp = q.get("choice_group")
+                if c_grp:
+                    if c_grp in processed_choice_groups:
+                        continue
+                    processed_choice_groups.add(c_grp)
+                    group_qs = [item for item in question_evaluations if item.get("choice_group") == c_grp]
+                    effective_awarded += max(item["awarded_marks"] for item in group_qs)
+                    effective_max += max(item["max_marks"] for item in group_qs)
+                else:
+                    effective_awarded += q["awarded_marks"]
+                    effective_max += q["max_marks"]
 
     total_awarded = round(min(effective_max, effective_awarded), 1)
     total_max = round(effective_max, 1)
     total_lost = round(max(0.0, total_max - total_awarded), 1)
     percentage = round((total_awarded / total_max) * 100, 1) if total_max > 0 else 0.0
 
-    # Consolidated list of all marks deductions across the entire sheet
+    # Consolidated list of all marks deductions (strictly consistent with total_lost)
     all_deductions = []
-    for q in question_evaluations:
-        for d in q["deductions"]:
-            all_deductions.append({
-                "question_id": q["question_id"],
-                "marks_lost": d["marks_lost"],
-                "reason": d["reason"],
-                "criterion": d["criterion"]
-            })
+    if total_lost > 0.001:
+        for q in question_evaluations:
+            if q.get("awarded_marks", 0.0) >= q.get("max_marks", 0.0):
+                q["deductions"] = []
+                q["status"] = "FULL_MARKS"
+                continue
+            for d in q["deductions"]:
+                if d.get("marks_lost", 0.0) > 0:
+                    all_deductions.append({
+                        "question_id": q["question_id"],
+                        "marks_lost": round(float(d["marks_lost"]), 1),
+                        "reason": d["reason"],
+                        "criterion": d["criterion"]
+                    })
+    else:
+        for q in question_evaluations:
+            q["deductions"] = []
+            q["status"] = "FULL_MARKS"
 
+    was_already_evaluated = sheet.status in ("EVALUATED", "APPROVED")
     sheet.total_score = total_awarded
     sheet.max_score = total_max
     sheet.status = "EVALUATED"
     sheet.overall_confidence = 0.95
 
-    if exam:
+    if exam and not was_already_evaluated:
         exam.evaluated_count = (exam.evaluated_count or 0) + 1
 
     await db.commit()
@@ -853,8 +1058,11 @@ async def evaluate_sheet_by_id(
         "sheet_id": sheet.id,
         "student_id": sheet.anonymous_student_id,
         "original_file_name": os.path.basename(sheet.original_file_path) if sheet.original_file_path else f"scan_{sheet.anonymous_student_id}.pdf",
-        "pdf_url": f"http://127.0.0.1:8000/api/v1/exams/sheets/{sheet.id}/pdf",
+        "pdf_url": f"/api/v1/exams/sheets/{sheet.id}/pdf",
         "page_count": page_count,
+        "ocr_used": ocr_used,
+        "ocr_engine": ocr_engine,
+        "ocr_confidence": round(ocr_confidence * 100, 1) if ocr_confidence <= 1.0 else round(ocr_confidence, 1),
         "subject": subject,
         "academic_level": academic_level,
         "assigned_ai_model": model_name,
@@ -903,6 +1111,19 @@ async def approve_sheet_evaluation(
             "next_sheet_id": None,
             "next_student_id": None
         }
+
+    rejected_statuses = {
+        "INVALID_DOCUMENT",
+        "INVALID_PDF",
+        "SUBJECT_MISMATCH",
+        "IRRELEVANT_DOCUMENT",
+        "LOW_QUALITY_OCR",
+    }
+    if (sheet.status or "").upper() in rejected_statuses:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot approve flagged sheet (status: {sheet.status}). Please delete or replace it with a valid matching answer sheet."
+        )
 
     sheet.status = "APPROVED"
     if payload and payload.approved_total_score is not None:

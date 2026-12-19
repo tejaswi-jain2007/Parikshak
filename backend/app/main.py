@@ -1,6 +1,11 @@
-from fastapi import FastAPI
+import logging
+import time
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
+from sqlalchemy import text
 
 from app.config.settings import settings
 from app.db.session import engine, Base, AsyncSessionLocal
@@ -13,6 +18,8 @@ from app.api.v1.memory import router as memory_router
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.boards import router as boards_router
 from app.api.v1.reevaluations import router as reevaluations_router
+
+logger = logging.getLogger("parikshak")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -33,6 +40,9 @@ app = FastAPI(
     redoc_url="/redoc"
 )
 
+# GZip compression for JSON responses > 500 bytes
+app.add_middleware(GZipMiddleware, minimum_size=500)
+
 # CORS Middleware
 app.add_middleware(
     CORSMiddleware,
@@ -41,6 +51,28 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Request timing middleware
+@app.middleware("http")
+async def add_process_time_header(request: Request, call_next):
+    start_time = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - start_time) * 1000
+    response.headers["X-Process-Time-ms"] = f"{elapsed_ms:.2f}"
+    return response
+
+# Structured global fallback exception handler
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "status": "ERROR",
+            "detail": "Internal server error while processing request.",
+            "path": request.url.path,
+        },
+    )
 
 # Mount API Routers
 app.include_router(handwriting_router, prefix=settings.API_V1_STR)

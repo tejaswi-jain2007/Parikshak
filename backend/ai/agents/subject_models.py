@@ -827,7 +827,7 @@ class SubjectModelRouter:
         
         # Exact and partial keyword match
         # Check Computer Science first before general science
-        if any(k in sub_lower for k in ["computer", "code", "programming", "software", "it", "informatics", "data structure", "ai", "bca", "mca"]):
+        if any(k in sub_lower for k in ["computer", "computing", "cloud", "distributed", "code", "programming", "software", "informatics", "data structure", "algorithm", "compiler", "database", "dbms", "cyber", "security", "network", "machine learning", "deep learning", "information technology", "cs-"]) or re.search(r'\b(it|ai|ip|os|bca|mca|btech)\b', sub_lower):
             return ComputerScienceModel
         elif any(k in sub_lower for k in ["math", "calculus", "algebra", "geometry", "trigonometry", "statistics"]):
             return MathEvaluationModel

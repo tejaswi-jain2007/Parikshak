@@ -307,8 +307,9 @@ async def upload_answer_key(
         )
 
     file_bytes = await file.read()
-    file_ext = os.path.splitext(file.filename)[1].lower() if file.filename else ".pdf"
-    save_filename = f"key_{uuid.uuid4().hex[:8]}_{file.filename}"
+    safe_name = os.path.basename(file.filename or "answer_key.pdf").replace(" ", "_")
+    file_ext = os.path.splitext(safe_name)[1].lower() or ".pdf"
+    save_filename = f"key_{uuid.uuid4().hex[:8]}_{safe_name}"
     save_path = os.path.join(UPLOAD_DIR, save_filename)
 
     with open(save_path, "wb") as f:
@@ -677,14 +678,35 @@ async def upload_answer_sheet(
     if file_ext in [".png", ".jpg", ".jpeg"]:
         from PIL import Image
         import io
-        img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
-        img.save(save_path, "PDF")
-        page_count = 1
+        try:
+            img = Image.open(io.BytesIO(file_bytes)).convert("RGB")
+            img.save(save_path, "PDF")
+            page_count = 1
+        except Exception:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid or corrupted image file. Please upload a valid PNG/JPG answer sheet."
+            )
     else:
+        if not file_bytes or not file_bytes.lstrip().startswith(b"%PDF-"):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid PDF file: missing valid %PDF- header. Corrupted or non-PDF files cannot be uploaded."
+            )
+        try:
+            import io
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(file_bytes))
+            page_count = len(reader.pages)
+            if page_count < 1:
+                raise ValueError("PDF has 0 pages.")
+        except Exception as e:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid or corrupted PDF document ({e}). Please upload a valid readable PDF."
+            )
         with open(save_path, "wb") as f:
             f.write(file_bytes)
-        doc_info = DocumentTextExtractor.extract_from_pdf(file_bytes)
-        page_count = doc_info.get("page_count", 1)
 
     exam.total_sheets = (exam.total_sheets or 0) + 1
     total_paper_marks = exam.question_papers[0].total_marks if exam.question_papers else 70.0

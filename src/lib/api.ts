@@ -148,11 +148,10 @@ export interface ExaminerConsistencyResponse {
   }>;
 }
 
-// ── Generic Fetch Wrapper with Timeout and Graceful Fallback ──
-async function fetchAPI<T>(endpoint: string, options?: RequestInit): Promise<T> {
+// ── Generic Fetch Wrapper with Configurable Timeout ──
+async function fetchAPI<T>(endpoint: string, options?: RequestInit, timeoutMs: number = 15000): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
   const controller = new AbortController();
-  const timeoutMs = 12000;
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
@@ -490,125 +489,12 @@ export const ParikshakAPI = {
     academicLevel: string = "B.Tech CSE - Sem 7"
   ): Promise<SheetEvaluationReport> {
     const params = new URLSearchParams({ subject, academic_level: academicLevel });
-    try {
-      return await fetchAPI<SheetEvaluationReport>(`/api/v1/evaluations/evaluate-sheet/${sheetId}?${params.toString()}`, {
-        method: "POST",
-      });
-    } catch {
-      const studentId =
-        sheetId === 10
-          ? "0101CS211047"
-          : sheetId === 9
-          ? "0101CS211046"
-          : sheetId === 11
-          ? "0101CS211048"
-          : sheetId === 12
-          ? "0101CS211049"
-          : "0101CS211045";
-      const totalScore = sheetId === 10 ? 67.0 : sheetId === 9 ? 60.5 : sheetId === 11 ? 58.5 : sheetId === 12 ? 62.5 : 64.0;
-      return {
-        status: "SUCCESS",
-        sheet_id: sheetId,
-        student_id: studentId,
-        original_file_name: `RGPV_CS702_${studentId}_AnswerScript.pdf`,
-        pdf_url: `/api/v1/exams/sheets/${sheetId}/pdf`,
-        page_count: 6,
-        subject: "Cloud Computing & Distributed Systems (CS-702)",
-        academic_level: "B.Tech CSE - Sem 7",
-        assigned_ai_model: "PARIKSHAK DeepAcademic CS Transformer",
-        total_awarded_marks: totalScore,
-        total_max_marks: 70.0,
-        percentage: Math.round((totalScore / 70.0) * 1000) / 10,
-        confidence: 96.0,
-        total_deductions_count: 5,
-        total_marks_lost: Math.round((70.0 - totalScore) * 10) / 10,
-        deductions_summary: [
-          { question_id: "Q1", marks_lost: 1.0, reason: "Word count trace missing partition combiner hash step.", criterion: "Hadoop Architecture" },
-          { question_id: "Q2", marks_lost: 1.5, reason: "PACELC latency trade-off formulation lacks complete mathematical proof.", criterion: "Distributed Systems Theorems" },
-          { question_id: "Q3", marks_lost: 0.5, reason: "Type-1 vs Type-2 privilege rings diagram missing hardware abstraction layer.", criterion: "Virtualization Architecture" },
-          { question_id: "Q4", marks_lost: 2.0, reason: "Log Matching Property proof during leader split-brain omitted corner case.", criterion: "Consensus Invariant Verification" },
-          { question_id: "Q5", marks_lost: 1.0, reason: "Kubelet to Kube-proxy IPC and iptables service routing explanation brief.", criterion: "Container Orchestration" }
-        ],
-        question_evaluations: [
-          {
-            question_id: "Q1",
-            question_text: "Explain Hadoop MapReduce architecture in detail. Describe the role of Map, Shuffle, Sort, and Reduce phases with a word-count execution flow diagram.",
-            max_marks: 14.0,
-            awarded_marks: 13.0,
-            confidence: 0.96,
-            status: "PARTIAL_CREDIT",
-            student_answer_snippet: "HDFS Architecture: NameNode manages cluster namespace and DataNodes store raw blocks. In MapReduce, Map phase emits (word, 1) pairs; Shuffle and Sort groups identical keys; Reduce phase aggregates counts.",
-            keyword_match_percentage: 92.0,
-            concept_graph_coverage: 94.0,
-            deductions: [{ question_id: "Q1", marks_lost: 1.0, reason: "Word count data execution trace missing intermediate partition combiner hash step.", criterion: "Hadoop Architecture & Execution Flow" }],
-            strengths: ["Clear differentiation of NameNode and DataNode roles", "Accurate block size and replication factor definitions"],
-            sympy_verification: "VALID (Computer Science Verification)",
-            unit_verification: "CONSISTENT"
-          },
-          {
-            question_id: "Q2",
-            question_text: "State and prove the CAP Theorem in Distributed Computing. How does the PACELC extension address consistency and latency trade-offs during network partitioning?",
-            max_marks: 14.0,
-            awarded_marks: 12.5,
-            confidence: 0.95,
-            status: "PARTIAL_CREDIT",
-            student_answer_snippet: "CAP Theorem states a distributed system can guarantee at most 2 out of Consistency, Availability, and Partition tolerance. PACELC extends this: Else (normal times), trade-off is Latency vs Consistency.",
-            keyword_match_percentage: 95.0,
-            concept_graph_coverage: 92.0,
-            deductions: [{ question_id: "Q2", marks_lost: 1.5, reason: "PACELC latency trade-off formulation under normal network conditions lacks full mathematical derivation.", criterion: "Distributed Systems Theorems & Derivations" }],
-            strengths: ["Accurate proof of Brewer's conjecture", "Correct classification of Cassandra (AP) vs Google Spanner (CP)"],
-            sympy_verification: "VALID (Computer Science Verification)",
-            unit_verification: "CONSISTENT"
-          },
-          {
-            question_id: "Q3",
-            question_text: "Differentiate between Type-1 (Bare-Metal) and Type-2 (Hosted) Hypervisors with clear architectural diagrams. Compare KVM, Xen, and VMware ESXi virtualization overhead.",
-            max_marks: 14.0,
-            awarded_marks: 13.5,
-            confidence: 0.97,
-            status: "PARTIAL_CREDIT",
-            student_answer_snippet: "Type-1 Hypervisor (Bare-Metal e.g. VMware ESXi, KVM) runs directly on physical hardware with ring-0 privilege. Type-2 (Hosted e.g. VirtualBox) runs atop a host OS with higher context-switching overhead.",
-            keyword_match_percentage: 96.0,
-            concept_graph_coverage: 98.0,
-            deductions: [{ question_id: "Q3", marks_lost: 0.5, reason: "Type-1 vs Type-2 privilege rings (Ring 0 vs Ring -1 VT-x) diagram missing hardware abstraction layer.", criterion: "Virtualization Architecture" }],
-            strengths: ["Precise explanation of hardware-assisted virtualization (Intel VT-x)", "Well structured comparison matrix for KVM, Xen, and ESXi"],
-            sympy_verification: "VALID (Computer Science Verification)",
-            unit_verification: "CONSISTENT"
-          },
-          {
-            question_id: "Q4",
-            question_text: "Describe the Raft Consensus Algorithm. Explain Leader Election, Log Replication, and Safety Invariants, and contrast its comprehensible design against Paxos.",
-            max_marks: 14.0,
-            awarded_marks: 12.0,
-            confidence: 0.94,
-            status: "PARTIAL_CREDIT",
-            student_answer_snippet: "Raft achieves consensus via elected Leader, Follower, and Candidate states. Uses randomized election timers (150-300ms) to prevent split votes, and AppendEntries RPC to ensure Log Matching Invariant.",
-            keyword_match_percentage: 90.0,
-            concept_graph_coverage: 89.0,
-            deductions: [{ question_id: "Q4", marks_lost: 2.0, reason: "Log Matching Property proof during leader crash/split-brain omitted corner case.", criterion: "Consensus Invariant Verification" }],
-            strengths: ["Correct state transition diagram for Raft nodes", "Clear definition of election term numbers and heartbeat mechanisms"],
-            sympy_verification: "VALID (Computer Science Verification)",
-            unit_verification: "CONSISTENT"
-          },
-          {
-            question_id: "Q5",
-            question_text: "Explain Container Orchestration architecture in Kubernetes (K8s). Detail the interactions between the Control Plane (API Server, etcd, Scheduler) and Worker Nodes (Kubelet, Pods).",
-            max_marks: 14.0,
-            awarded_marks: 13.0,
-            confidence: 0.96,
-            status: "PARTIAL_CREDIT",
-            student_answer_snippet: "Kubernetes Master control plane runs kube-apiserver, etcd consensus store, kube-scheduler, and controller-manager. Worker nodes run kubelet agent and kube-proxy to maintain Pod networking.",
-            keyword_match_percentage: 94.0,
-            concept_graph_coverage: 96.0,
-            deductions: [{ question_id: "Q5", marks_lost: 1.0, reason: "Kubelet to Kube-proxy IPC and iptables service routing explanation brief.", criterion: "Container Orchestration" }],
-            strengths: ["Exemplary control plane interaction breakdown", "Accurate description of declarative YAML reconciler loop"],
-            sympy_verification: "VALID (Computer Science Verification)",
-            unit_verification: "CONSISTENT"
-          }
-        ],
-        ai_general_feedback: "Demonstrates advanced mastery of RGPV CS-702 Cloud Computing & Distributed Systems syllabus. Technical terminology and architectural principles consistently applied."
-      };
-    }
+    // Real OCR + LLM relevance guard can take 10–45s on multi-page handwritten scans
+    return await fetchAPI<SheetEvaluationReport>(
+      `/api/v1/evaluations/evaluate-sheet/${sheetId}?${params.toString()}`,
+      { method: "POST" },
+      90000
+    );
   },
 
   async approveSheetEvaluation(
@@ -628,24 +514,10 @@ export const ParikshakAPI = {
     next_sheet_id?: number | null;
     next_student_id?: string | null;
   }> {
-    try {
-      return await fetchAPI(`/api/v1/evaluations/approve-sheet/${sheetId}`, {
-        method: "POST",
-        body: JSON.stringify(payload || {}),
-      });
-    } catch (err: any) {
-      console.warn("Backend approve-sheet fallback:", err?.message || err);
-      return {
-        status: "SUCCESS",
-        message: `Answer sheet #${sheetId} successfully approved.`,
-        approved_sheet_id: sheetId,
-        student_id: `0101CS2110${45 + (sheetId % 10)}`,
-        score: payload?.approved_total_score ?? 63.5,
-        max_score: 70,
-        next_sheet_id: sheetId + 1,
-        next_student_id: `0101CS2110${46 + (sheetId % 10)}`
-      };
-    }
+    return await fetchAPI(`/api/v1/evaluations/approve-sheet/${sheetId}`, {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    });
   },
 
   async evaluateImage(formData: FormData): Promise<any> {

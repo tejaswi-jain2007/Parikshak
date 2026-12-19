@@ -1,6 +1,7 @@
 import os
 import json
 import time
+import uuid
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, Query
@@ -169,8 +170,12 @@ async def list_reevaluations(
 
 @router.post("/apply", summary="Student applies for Re-evaluation / Scrutiny")
 async def apply_reevaluation(req: ReevaluationApplyRequest):
+    if req.max_marks <= 0 or req.original_score < 0 or req.original_score > req.max_marks:
+        raise HTTPException(status_code=400, detail="Invalid score range: original_score must be between 0 and max_marks.")
     timestamp_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    reval_id = f"REV-2026-{int(time.time() * 1000) % 9000 + 1000}"
+    reval_id = f"REV-2026-{uuid.uuid4().hex[:6].upper()}"
+    while reval_id in _REEVAL_CASES:
+        reval_id = f"REV-2026-{uuid.uuid4().hex[:6].upper()}"
     
     new_case = {
         "id": reval_id,
@@ -230,14 +235,18 @@ async def submit_reeval_review(reval_id: str, req: TeacherReviewSubmitRequest):
         
     case = _REEVAL_CASES[reval_id]
     orig_score = float(case.get("original_score", 0.0))
+    max_marks = float(case.get("max_marks", 100.0))
     rev_score = float(req.revised_score)
+    if rev_score < 0 or rev_score > max_marks:
+        raise HTTPException(status_code=400, detail=f"revised_score must be between 0 and {max_marks}.")
     delta = round(rev_score - orig_score, 2)
+    derived_verdict = "INCREASED" if delta > 0 else ("DECREASED" if delta < 0 else "UPHELD")
     
     case["status"] = "RESOLVED"
     case["revised_score"] = rev_score
     case["score_delta"] = delta
     case["teacher_notes"] = req.teacher_notes
-    case["verdict"] = req.verdict or ("INCREASED" if delta > 0 else ("DECREASED" if delta < 0 else "UPHELD"))
+    case["verdict"] = req.verdict if req.verdict in {"INCREASED", "UPHELD", "DECREASED"} else derived_verdict
     case["resolved_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     
     return {
